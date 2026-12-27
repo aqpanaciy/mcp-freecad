@@ -127,6 +127,12 @@ def test_native_sketches(tmp_path: Path) -> None:
         assert f"NATIVE_SKETCHES_OK {phase}" in result["output"], result
 
 
+def test_native_validation(tmp_path: Path) -> None:
+    import runpy
+    scenario = Path(__file__).parent / "native/validation_run.py"
+    runpy.run_path(str(scenario))["exercise"](tmp_path, COMMAND)
+
+
 def test_native_design(tmp_path: Path) -> None:
     root = Path(__file__).resolve().parents[1]
     scenario = root / "tests/native/design_scenario.py"

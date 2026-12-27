@@ -86,6 +86,7 @@ async def check_design(call: Any, folder: Path, phase: str) -> None:
         await invoke("update_plate_parameters", doc_name=doc, values=dict(L=120, W=70, T=8, D=8))
         await check(doc, 120, 70, 8, 8)
         await call("save_document_copy", doc_name=doc, path=str(root / "DesignP2.FCStd"))
+        await call("export_step", doc_name=doc, obj_name="Body", path=str(root / "BodyP2.step"))
         await invoke("update_plate_parameters", doc_name=doc, values=dict(L=100, W=60, T=5, D=6))
         bad = await invoke("update_plate_parameters", doc_name=doc, values={"T": 0}, error=True)
         assert bad["mutation_outcome"] == "not_started"
@@ -108,6 +109,16 @@ async def check_design(call: Any, folder: Path, phase: str) -> None:
                 assert current["tip"] == kind and math.isclose(current["volume_mm3"], finish["volume_mm3"])
             await call("close_document", doc_name=doc, discard_changes=True)
     else:
+        p1 = dict(L=100, W=60, T=5, D=6, E=10)
+        p2 = dict(L=120, W=70, T=8, D=8, E=10)
+        for file, spec in (("DesignP1.FCStd", p1), ("Body.step", p1),
+                           ("DesignP2.FCStd", p2), ("BodyP2.step", p2)):
+            report = await invoke("validate_geometry", path=str(root / file), spec=spec)
+            assert report["status"] == "accepted" and all(c["passed"] for c in report["checks"])
+        bad = await invoke("validate_geometry", path=str(root / "Body.step"), spec=p2, error=True)
+        assert bad["status"] == "rejected"
+        denied = await invoke("validate_geometry", path=str(folder / "outside.step"), spec=p1, error=True)
+        assert denied["status"] == "incomplete"
         for stem, dims in (("DesignP1", (100, 60, 5, 6)), ("DesignP2", (120, 70, 8, 8))):
             doc = (await invoke("open_document", path=str(root / (stem + ".FCStd"))))["document_name"]
             await check(doc, *dims)
@@ -324,7 +335,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                 assert bool(reply.model_dump(by_alias=True)["isError"]) == error, text
                 if "sketch" in tool or tool.endswith("_plate_parameters") or tool in {
                     "get_mass_properties", "inspect_shape", "measure_distance", "create_part_design_plate",
-                    "inspect_body", "create_cube_body", "set_edge_finish",
+                    "inspect_body", "create_cube_body", "set_edge_finish", "validate_geometry",
                 }:
                     assert reply.model_dump(by_alias=True)["structuredContent"] == json.loads(text)
                 return text
@@ -339,7 +350,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
             assert status["access_policy"]["mode"] == ("restricted" if restricted else "trusted")
             assert not status["configuration"]["applied"]["remote_enabled"]
             assert {"get_mass_properties", "inspect_shape", "measure_distance"} <= names
-            files = {"open_document", "close_document", "save_document_copy",
+            files = {"validate_geometry", "open_document", "close_document", "save_document_copy",
                      "import_step", "export_step", "export_stl"}
             files.update({"create_part_design_plate", "inspect_body", "create_cube_body", "set_edge_finish"})
             files.update({"create_plate_sketches", "inspect_sketch", "create_sketch", "add_sketch_constraint"})

@@ -73,6 +73,7 @@ FemTimeout = Annotated[int, Field(strict=True, gt=0, le=2**31 - 1)]
 state = ServerState()
 
 RESTRICTED_TOOLS = frozenset({
+    "validate_geometry",
     "create_part_design_plate", "inspect_body", "create_cube_body", "set_edge_finish",
     "create_plate_sketches", "create_sketch", "add_sketch_constraint", "inspect_sketch",
     "create_plate_parameters", "get_plate_parameters", "update_plate_parameters",
@@ -132,7 +133,7 @@ _heavy_limiter: anyio.lowlevel.RunVar[anyio.CapacityLimiter] = anyio.lowlevel.Ru
     "freecad_heavy_limiter"
 )
 _CONTROL_TOOLS = {"get_rpc_status", "get_task_status", "get_async_status"}
-_HEAVY_TOOLS = {"execute_code", "execute_code_headless", "run_fem_analysis"}
+_HEAVY_TOOLS = {"validate_geometry", "execute_code", "execute_code_headless", "run_fem_analysis"}
 
 
 def _tool_limiter(name: str) -> anyio.CapacityLimiter | None:
@@ -213,7 +214,7 @@ def tool(fn: Callable[..., ToolResponse | CallToolResult]) -> Callable[..., Tool
         # offload on both SDK versions so status and cancellation stay usable.
         call = functools.partial(wrapper, *args, **kwargs)
         limiter = _tool_limiter(fn.__name__)
-        if fn.__name__ == "execute_code_headless":
+        if fn.__name__ in ("execute_code_headless", "validate_geometry"):
             return await _run_headless_tool(call, limiter)
         return await anyio.to_thread.run_sync(call, limiter=limiter)
 
@@ -825,6 +826,29 @@ def _design(operation: str, doc_name: str, **options: Any) -> CallToolResult:
                   "error": f"{exc}. Check task and document state before retrying."}
     return CallToolResult(content=json_response(result), structuredContent=result,
                           isError=not result.get("success", False))
+
+
+@tool
+def validate_geometry(ctx: Context, path: str, spec: dict[str, StrictFloat],
+                      timeout: PositiveTimeout = 60) -> CallToolResult:
+    """Check a released FC-06 plate in a new FreeCADCmd process. Trusted local projects only.
+
+    Provide an absolute FCStd or STEP path and all five numeric lengths L,W,T,D,E in mm.
+    FCStd additionally requires its original parametric tree, solver and rebuild checks.
+    Only status accepted passes. A rejected or incomplete check returns an error.
+    """
+    from .validation import checked_path, validate
+    try:
+        if state.rpc_host not in ("localhost", "127.0.0.1", "::1"):
+            raise PermissionError("Validation requires a local FreeCAD connection.")
+        status = get_freecad_connection().get_rpc_status()
+        path_obj = checked_path(path, status["access_policy"])
+        result = validate(path_obj, spec, state.freecadcmd, timeout)
+    except Exception as exc:
+        result = {"success": False, "status": "incomplete", "checks": [],
+                  "code": "VALIDATION_FAILED", "error": str(exc)}
+    return CallToolResult(content=json_response(result), structuredContent=result,
+                          isError=not result["success"])
 
 
 @tool
