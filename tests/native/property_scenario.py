@@ -31,8 +31,10 @@ try:
     assert group.Group == [box]
     doc.recompute()
 
-    for undo_mode in (0, 1):
-        doc.UndoMode = undo_mode
+    for requested in (0, 1):
+        doc.UndoMode = requested
+        # 26.3 keeps undo enabled. Preserve the effective mode across edits.
+        undo_mode = doc.UndoMode
         before = box.Length.Value
         reply = edit_object_gui(doc.Name, Object(box.Name, properties={"Length": 42, "Width": "invalid"}))
         assert not reply["success"] and "rolled back" in reply["error"], reply
@@ -45,8 +47,9 @@ try:
     analysis = ObjectsFem.makeAnalysis(doc, "Analysis")
     original_factory = object_factory._create_by_type
     try:
-        for undo_mode in (0, 1):
-            doc.UndoMode = undo_mode
+        for requested in (0, 1):
+            doc.UndoMode = requested
+            undo_mode = doc.UndoMode
             box.Length = 10
             doc.recompute()
             before = {item.Name for item in doc.Objects}

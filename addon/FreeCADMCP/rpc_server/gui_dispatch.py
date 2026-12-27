@@ -500,6 +500,9 @@ def dispatch_to_gui(
         _task_history.update(task_id, operation=operation, generation=generation,
                              state="queued", submitted=time.time(), caller_timed_out=False)
         _pending[task_id] = cancel
+        # Windows monotonic timestamps can tie across consecutive ticks.
+        # Each deferral publishes a new tuple, even for the same blocker.
+        defer_before_queue = _last_defer
         _rpc_request_queue.put(_wrapped)
         waker = _waker
     _wake(waker)  # never hold the lifecycle lock across external callbacks
@@ -521,7 +524,7 @@ def dispatch_to_gui(
                 " geometry consider execute_code_async, which must apply document"
                 " writes through its commit() helper)"
             )
-        elif last_defer is not None and last_defer[1] >= queued_at:
+        elif last_defer is not None and last_defer is not defer_before_queue:
             # Never silently time out on a guard: name it so the next wedge
             # diagnoses itself instead of looking like a dead server. A guard
             # that held only an earlier task says nothing about this one.

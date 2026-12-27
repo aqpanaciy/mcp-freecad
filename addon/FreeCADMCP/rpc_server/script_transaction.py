@@ -8,6 +8,14 @@ from typing import Any
 import uuid
 
 
+def set_undo_mode(doc: Any, mode: int) -> None:
+    """FreeCAD can silently ignore UndoMode assignments, including 0 on 26.3."""
+    doc.UndoMode = mode
+    actual = doc.UndoMode
+    if actual != mode:
+        raise RuntimeError(f"{doc.Name}: requested UndoMode {mode}, got {actual}")
+
+
 def _alive(doc: Any) -> bool:
     try:
         return bool(doc.Name)
@@ -45,7 +53,7 @@ class ScriptTransaction:
             self._undo_before[name] = list(doc.UndoNames)
             self._docs.append(doc)
             if not doc.UndoMode:
-                doc.UndoMode = 1
+                set_undo_mode(doc, 1)
             doc.openTransaction(self._name)
         self._managed = False
 
@@ -107,7 +115,7 @@ class ScriptTransaction:
                 if _alive(doc) and doc.Name in self._undo_mode:
                     mode = self._undo_mode[doc.Name]
                     if doc.UndoMode != mode:
-                        doc.UndoMode = mode
+                        set_undo_mode(doc, mode)
             except Exception as exc:
                 errors.append(f"restore UndoMode: {exc}")
         return errors

@@ -14,6 +14,7 @@ from typing import Any
 import FreeCAD
 import ObjectsFem
 
+from rpc_server.script_transaction import set_undo_mode
 from rpc_server.property_mapper import Object, set_object_property
 from rpc_server.object_validation import object_validity_error
 
@@ -325,7 +326,7 @@ def create_object_gui(doc_name: str, obj: Object) -> dict[str, Any] | str:
         # Factories may also change existing objects (groups, support links).
         # Removing newly created objects alone cannot undo those changes.
         if not undo_mode:
-            doc.UndoMode = 1
+            set_undo_mode(doc, 1)
         doc.openTransaction(f"Create {obj.name}")
         transaction_open = True
         created = _create_by_type(doc, obj)
@@ -349,7 +350,7 @@ def create_object_gui(doc_name: str, obj: Object) -> dict[str, Any] | str:
             result = {"success": False, "error": str(e), "mutation_outcome": "not_started"}
     if not undo_mode:
         try:
-            doc.UndoMode = undo_mode
+            set_undo_mode(doc, undo_mode)
         except Exception as exc:
             result["success"] = False
             result["error"] = result.get("error", "Creation committed.") + f" Undo mode restoration failed: {exc}"
@@ -395,7 +396,7 @@ def edit_object_gui(doc_name: str, obj: Object) -> bool | str | dict[str, Any]:
     try:
         # abortTransaction does not restore properties when undo is disabled.
         if not undo_mode:
-            doc.UndoMode = 1
+            set_undo_mode(doc, 1)
         doc.openTransaction(f"Edit {obj.name}")
         transaction_open = True
         mutation_started = True
@@ -425,7 +426,7 @@ def edit_object_gui(doc_name: str, obj: Object) -> bool | str | dict[str, Any]:
                   "mutation_outcome": outcome}
     if not undo_mode:
         try:
-            doc.UndoMode = undo_mode
+            set_undo_mode(doc, undo_mode)
         except Exception as exc:
             if result is True:
                 result = {"success": False, "object_name": obj.name,

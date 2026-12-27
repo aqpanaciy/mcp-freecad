@@ -94,6 +94,23 @@ def freecad_with(*docs: FakeDoc) -> types.SimpleNamespace:
     )
 
 
+def test_silently_ignored_undo_restore_is_reported() -> None:
+    class AlwaysEnabled(FakeDoc):
+        def __setattr__(self, name: str, value: Any) -> None:
+            if name == "UndoMode" and value == 0 and hasattr(self, name):
+                return
+            super().__setattr__(name, value)
+
+    doc = AlwaysEnabled("Doc", undo_mode=0)
+    txn = txn_module.ScriptTransaction(freecad_with(doc), "edit")
+    txn.open()
+    doc.add("Box")
+    reply = txn.rollback()
+    assert doc.objects == []
+    assert reply["mutation_outcome"] == "cleanup_incomplete"
+    assert "requested UndoMode 0, got 1" in str(reply["cleanup_errors"])
+
+
 def test_rollback_reverts_every_open_document() -> None:
     a, b = FakeDoc("A"), FakeDoc("B")
     a.add("Base")

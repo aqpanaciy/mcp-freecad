@@ -12,6 +12,8 @@ for case in ("ordinary", "initial_undo_off", "commit_then_untracked", "undo_off_
     doc = App.newDocument("RollbackNative")
     try:
         doc.UndoMode = 0 if case == "initial_undo_off" else 1
+        initial_mode = doc.UndoMode
+        undo_disabled = False
         box = doc.addObject("Part::Box", "Box")
         box.Length = 10
         doc.recompute()
@@ -23,18 +25,20 @@ for case in ("ordinary", "initial_undo_off", "commit_then_untracked", "undo_off_
             doc.addObject("Part::Box", "Untracked")
         if case == "undo_off_then_on":
             doc.UndoMode = 0
+            undo_disabled = doc.UndoMode == 0
             box.Length = 30
             doc.UndoMode = 1
         reply = txn.rollback()
-        if case in ("ordinary", "initial_undo_off"):
+        # A rejected request to disable undo leaves the edit fully tracked.
+        if case != "commit_then_untracked" and not undo_disabled:
             assert reply["mutation_outcome"] == "rolled_back", reply
             assert box.Length.Value == 10, box.Length
-            assert doc.UndoMode == (0 if case == "initial_undo_off" else 1)
+            assert doc.UndoMode == initial_mode and not doc.HasPendingTransaction
         else:
             assert reply["mutation_outcome"] == "cleanup_incomplete", reply
         if case == "commit_then_untracked":
             assert doc.getObject("Untracked") is not None
-        if case == "undo_off_then_on":
+        if undo_disabled:
             assert box.Length.Value == 30
     finally:
         App.closeDocument(doc.Name)

@@ -12,6 +12,7 @@ from typing import Any
 import FreeCAD
 import FreeCADGui
 
+from rpc_server.script_transaction import set_undo_mode
 from rpc_server.comment_store import (
     load_comment_store as _read_store,
     published_comments,
@@ -449,7 +450,7 @@ def _apply_markers(doc: Any, store: dict[str, Any], *, persist: bool) -> int:
     undo_mode = doc.UndoMode
     try:
         if not undo_mode:
-            doc.UndoMode = 1
+            set_undo_mode(doc, 1)
         doc.openTransaction("Sync spatial comments")
         try:
             count = _sync_markers(doc, store)
@@ -462,7 +463,7 @@ def _apply_markers(doc: Any, store: dict[str, Any], *, persist: bool) -> int:
             raise
     finally:
         if not undo_mode:
-            doc.UndoMode = undo_mode
+            set_undo_mode(doc, undo_mode)
 
 
 def render_comment_markers(doc: Any) -> dict[str, Any]:

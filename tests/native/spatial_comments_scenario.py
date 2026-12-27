@@ -93,10 +93,11 @@ def check_markers(root: Path) -> None:
     App.closeDocument(doc.Name)
 
 
-def check_rollback(root: Path, undo_mode: int) -> None:
+def check_rollback(root: Path, requested: int) -> None:
     doc = App.newDocument("Rollback")
-    doc.saveAs(str(root / f"rollback{undo_mode}.FCStd"))
-    doc.UndoMode = undo_mode
+    doc.saveAs(str(root / f"rollback{requested}.FCStd"))
+    doc.UndoMode = requested
+    undo_mode = doc.UndoMode  # 26.3 keeps undo enabled
     box = doc.addObject("Part::Box", "Design")
     doc.recompute()
     sidecar = Path(comments.sidecar_path_for_doc(doc))

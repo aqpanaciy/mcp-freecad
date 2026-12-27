@@ -75,10 +75,10 @@ def factory(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[types.ModuleType,
         analysis: str | None = None
         properties: dict[str, Any] = field(default_factory=dict)
 
+    monkeypatch.syspath_prepend(str(FACTORY_PATH.parents[1]))
     stubs = {
         "FreeCAD": freecad,
         "ObjectsFem": types.SimpleNamespace(),
-        "rpc_server": types.SimpleNamespace(),
         "rpc_server.property_mapper": types.SimpleNamespace(Object=Object, set_object_property=_set_property),
         "rpc_server.object_validation": types.SimpleNamespace(object_validity_error=lambda _obj: None),
     }

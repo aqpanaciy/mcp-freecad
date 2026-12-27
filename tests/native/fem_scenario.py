@@ -31,7 +31,8 @@ try:
     setup(doc, test_mode=True)  # bundled deterministic tetrahedral mesh
     analysis = doc.Analysis
     solver = doc.CalculiXCcxTools
-    force = doc.ConstraintForce
+    # The example uses ConstraintForce on older versions and Force on 26.3.
+    force, = (obj for obj in analysis.Group if obj.TypeId == "Fem::ConstraintForce")
     # No implicit reinterpretation: API calls need units; existing model
     # values set through native Python retain FreeCAD's original semantics.
     reply = edit_object_gui(doc.Name, Object(force.Name, properties={"Force": "9000000 N"}))
