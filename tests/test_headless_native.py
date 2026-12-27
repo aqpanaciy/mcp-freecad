@@ -83,3 +83,12 @@ def test_native_capture_dimensions_and_padding() -> None:
     if "NATIVE_CAPTURE_QT6_UNAVAILABLE" in reply["output"]:
         pytest.skip("Screenshot fallbacks require Qt 6/PySide6")
     assert "NATIVE_CAPTURE_SIZE_OK" in reply["output"]
+
+
+def test_native_measurements(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    scenario = root / "tests/native/measurement_scenario.py"
+    options = {"ADDON_PATH": str(root / "addon/FreeCADMCP"), "OUTPUT_DIR": str(tmp_path)}
+    result = run_headless(f"import runpy; runpy.run_path({str(scenario)!r}, init_globals={options!r})", 60, COMMAND)
+    assert result["success"], result
+    assert "NATIVE_MEASUREMENTS_OK" in result["output"], result

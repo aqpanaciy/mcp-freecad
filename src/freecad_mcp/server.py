@@ -53,7 +53,7 @@ from .operations import (
     run_fem_analysis_operation,
 )
 from .prompt_text import ASSET_CREATION_STRATEGY
-from .responses import ErrorResponse, ToolResponse
+from .responses import ErrorResponse, ToolResponse, json_response
 from .server_state import ServerState
 from .version import __version__
 
@@ -178,7 +178,7 @@ async def _run_headless_tool(
     return result
 
 
-def tool(fn: Callable[..., ToolResponse]) -> Callable[..., ToolResponse | CallToolResult]:
+def tool(fn: Callable[..., ToolResponse | CallToolResult]) -> Callable[..., ToolResponse | CallToolResult]:
     """Register ``fn`` as a tool whose next reply carries a pending version warning.
 
     A failure returned as an ``ErrorResponse`` is sent with ``isError`` set.
@@ -193,6 +193,10 @@ def tool(fn: Callable[..., ToolResponse]) -> Callable[..., ToolResponse | CallTo
         is_error = isinstance(response, ErrorResponse)
         with state.lock:
             notice, state.version_notice = state.version_notice, None
+        if isinstance(response, CallToolResult):
+            if notice:
+                response.content.insert(0, TextContent(type="text", text=f"Warning: {notice}"))
+            return response
         if notice:
             response = [TextContent(type="text", text=f"Warning: {notice}"), *response]
         if is_error:
@@ -807,6 +811,44 @@ def get_objects(
         include_screenshot,
         view_name,
     )
+
+
+def _measurement(operation: str, doc_name: str, obj_name: str, frame: str = "world",
+                 other: str | None = None, density: float | None = None) -> CallToolResult:
+    try:
+        result = get_freecad_connection().measure_geometry(operation, doc_name, obj_name, frame, other, density)
+    except Exception as exc:
+        result = {"success": False, "code": "MEASUREMENT_RPC_FAILED", "error": str(exc)}
+    return CallToolResult(content=json_response(result), structuredContent=result,
+                          isError=not result.get("success", False))
+
+
+@tool
+def inspect_shape(ctx: Context, doc_name: str, obj_name: str,
+                  frame: Literal["local", "world"] = "world") -> CallToolResult:
+    """Inspect an up-to-date solid feature by internal name. Return XYZ bounds, area,
+    volume, solid count and homogeneous centroid. Local excludes object and parent
+    placements. World includes both. Component volumes are summed without fusion.
+    """
+    return _measurement("inspect_shape", doc_name, obj_name, frame)
+
+
+@tool
+def get_mass_properties(ctx: Context, doc_name: str, obj_name: str,
+                        density_kg_m3: Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)] | None = None,
+                        frame: Literal["local", "world"] = "world") -> CallToolResult:
+    """Return solid volume (mm³), homogeneous center of mass (XYZ mm) and mass (g).
+    Supply uniform density in kg/m³ or omit for null mass. Overlapping solids count twice.
+    """
+    return _measurement("get_mass_properties", doc_name, obj_name, frame, density=density_kg_m3)
+
+
+@tool
+def measure_distance(ctx: Context, doc_name: str, obj_name: str, other_obj_name: str) -> CallToolResult:
+    """Minimum distance (mm) between two named shapes in one document, in world coordinates.
+    Zero alone cannot distinguish touching from overlap.
+    """
+    return _measurement("measure_distance", doc_name, obj_name, other=other_obj_name)
 
 
 @tool

@@ -258,6 +258,20 @@ class FreeCADConnection:
     def get_objects(self, doc_name: str) -> list[dict[str, Any]]:
         return self._call("get_objects", doc_name)
 
+    def measure_geometry(self, operation: str, doc_name: str, obj_name: str,
+                         frame: str = "world", other: str | None = None,
+                         density: float | None = None) -> dict[str, Any]:
+        try:
+            status = self.get_rpc_status()
+            protocol = status.get("protocol_version") if isinstance(status, dict) else None
+            if type(protocol) is int and protocol >= 9:
+                return self._call("measure_geometry", operation, doc_name, obj_name, frame, other, density)
+        except xmlrpc.client.Fault as exc:
+            if not is_missing_method_fault(exc):
+                raise
+        return {"success": False, "code": "UNSUPPORTED_MEASUREMENT",
+                "error": "Update the FreeCAD addon to RPC protocol 9 or later for measurements."}
+
     def get_object(self, doc_name: str, obj_name: str) -> dict[str, Any]:
         return self._call("get_object", doc_name, obj_name)
 

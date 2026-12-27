@@ -163,6 +163,7 @@ def test_restricted_stdio_discovery_and_hidden_tool_rejection(args: list[str], m
                 await session.initialize()
                 names = {tool.name for tool in (await session.list_tools()).tools}
                 assert names.isdisjoint(server.RESTRICTED_TOOLS)
+                assert {"inspect_shape", "get_mass_properties", "measure_distance"} <= names
                 assert {"create_document", "create_object", "get_rpc_status"} <= names
                 result = await session.call_tool("execute_code_headless", {"code": "raise AssertionError()"})
                 assert result.model_dump(by_alias=True)["isError"]

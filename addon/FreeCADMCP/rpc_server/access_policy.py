@@ -26,7 +26,7 @@ BLOCKED_METHODS = {
 SCOPED_METHODS = {
     "ping", "get_rpc_status", "get_task_status", "list_documents",
     "create_document", "create_object", "edit_object", "delete_object",
-    "get_objects", "get_object", "get_active_screenshot",
+    "get_objects", "get_object", "measure_geometry", "get_active_screenshot",
 }
 
 

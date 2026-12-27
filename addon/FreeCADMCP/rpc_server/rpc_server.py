@@ -46,6 +46,7 @@ from rpc_server.settings import load_settings, save_settings
 from rpc_server.stdout_capture import capture_stdout
 from rpc_server.script_state import ScriptState
 from rpc_server.access_policy import AccessPolicy, BLOCKED_METHODS, SCOPED_METHODS, denied
+from rpc_server.measurements import measure
 from rpc_server.script_transaction import ScriptTransaction
 from rpc_server.version import PROTOCOL_VERSION, __version__ as ADDON_VERSION
 from rpc_server.view_manager import get_displayed_3d_view, save_active_screenshot
@@ -667,6 +668,19 @@ class FreeCADRPC:
         if obj is None:
             raise ValueError(f"Object '{obj_name}' not found in document '{doc_name}'.")
         return serialize_object(obj)
+
+    def measure_geometry(self, operation: str, doc_name: str, obj_name: str,
+                         frame: str = "world", other: str | None = None,
+                         density: float | None = None) -> dict[str, Any]:
+        def query() -> dict[str, Any]:
+            try:
+                doc = FreeCAD.getDocument(doc_name)
+            except Exception:
+                return {"success": False, "code": "DOCUMENT_NOT_FOUND", "error": "Document not found."}
+            self._policy.require_document(doc)
+            return measure(doc, operation, obj_name, frame, other, density)
+
+        return self._dispatch_gui(query, operation_name="measure_geometry")
 
     def insert_part_from_library(self, relative_path):
         self._require_method("insert_part_from_library")

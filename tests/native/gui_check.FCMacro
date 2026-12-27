@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+from typing import Any
 import traceback
 
 import FreeCAD as App
@@ -19,7 +20,7 @@ def report(event: str, **fields: object) -> None:
 
 
 def close_test() -> None:
-    for name in ("CompatTest", "Outside"):
+    for name in ("CompatTest", "Outside", "Measurements"):
         if name in App.listDocuments():
             App.closeDocument(name)
     QtCore.QTimer.singleShot(900, Gui.getMainWindow().close)
@@ -44,6 +45,9 @@ def finish() -> None:
     try:
         Gui.runCommand("Stop_RPC_Server")
         if phase == "trusted":
+            measured = App.getDocument("Measurements")
+            assert measurement_state(measured) == initial_state
+            report("measurements_unchanged")
             doc = App.getDocument("CompatTest")
             doc.recompute()
             assert doc.Box.Length.Value == 25 and not doc.HasPendingTransaction
@@ -59,7 +63,14 @@ def finish() -> None:
         QtCore.QTimer.singleShot(100, verify_stop)
 
 
+def measurement_state(doc: Any) -> tuple:
+    return (doc.UndoCount, tuple(doc.UndoNames), doc.HasPendingTransaction,
+            Gui.getDocument(doc.Name).Modified, tuple((obj.Name, str(obj.Placement), tuple(obj.State))
+                                                       for obj in doc.Objects))
+
+
 def begin() -> None:
+    global initial_state
     try:
         actual = Path(App.getUserAppDataDir()).resolve()
         report("environment", version=App.Version(), qt=QtCore.qVersion(), profile=str(actual))
@@ -76,6 +87,10 @@ def begin() -> None:
         if phase == "install":
             close_test()
             return
+        if phase == "trusted":
+            measured = App.openDocument(str(root / "Measurements.FCStd"))
+            measured.recompute()
+            initial_state = measurement_state(measured)
         if phase == "restricted":
             doc = App.openDocument(str(root / "CompatTest.FCStd"))
             doc.recompute()
