@@ -15,6 +15,8 @@ import anyio
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
+from freecad_mcp.freecad_client import _TimeoutTransport
+
 ROOT = Path(__file__).resolve().parents[1]
 ADDRESS = ("127.0.0.1", 9875)
 
@@ -63,9 +65,10 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                 assert not any(name.startswith("execute_code") for name in names)
                 reason = await call("create_object", doc_name="Outside", error=True, **box)
                 assert "outside" in reason.lower() and "project_roots" in reason
-                with ServerProxy("http://127.0.0.1:9875") as rpc:
+                # Exercise the addon directly, independently of MCP tool filtering.
+                with ServerProxy("http://127.0.0.1:9875", transport=_TimeoutTransport(timeout=5)) as rpc:
                     try:
-                        rpc.execute_code("pass")
+                        await asyncio.to_thread(rpc.execute_code, "pass")
                     except Fault as exc:
                         assert exc.faultCode == 403 and "RESTRICTED_MODE" in exc.faultString
                         print("Python denied by addon", flush=True)
