@@ -5,6 +5,13 @@ on:
     branches: [main, aqpanaciy]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -49,6 +56,7 @@ jobs:
         run: uv run --locked --with '${{ matrix.mcp-requirement }}' pytest -q
 
   windows-freecad:
+    name: Windows / FreeCAD ${{ matrix.version }}
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
