@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from typing import Annotated, Any, AsyncIterator, Callable, Dict, Literal
 
 import anyio
-from pydantic import Field
+from pydantic import Field, StrictFloat, StrictStr
 
 try:
     # mcp 1.x
@@ -73,6 +73,7 @@ FemTimeout = Annotated[int, Field(strict=True, gt=0, le=2**31 - 1)]
 state = ServerState()
 
 RESTRICTED_TOOLS = frozenset({
+    "create_plate_parameters", "get_plate_parameters", "update_plate_parameters",
     "open_document", "save_document_copy", "close_document", "import_step", "export_step", "export_stl",
     "execute_code", "execute_code_async", "execute_code_headless",
     "run_fem_analysis", "reload_document", "insert_part_from_library",
@@ -812,6 +813,40 @@ def get_objects(
         include_screenshot,
         view_name,
     )
+
+
+def _parameters(operation: str, doc_name: str, values: dict[str, Any]) -> CallToolResult:
+    try:
+        result = get_freecad_connection().plate_parameters(operation, doc_name, values)
+    except Exception as exc:
+        result = {"success": False, "code": "PARAMETER_RPC_FAILED", "mutation_outcome": "partial_or_unknown",
+                  "error": f"{exc}. Check task and document state before retrying."}
+    return CallToolResult(content=json_response(result), structuredContent=result,
+                          isError=not result.get("success", False))
+
+
+@tool
+def create_plate_parameters(ctx: Context, doc_name: str,
+                            values: dict[str, StrictStr | StrictFloat] | None = None) -> CallToolResult:
+    """Create a plate VarSet, linked test box and four center points, without cutting holes.
+    Optional L, W, T, D, E override defaults 100, 60, 5, 6, 10 mm. Use an empty document.
+    """
+    return _parameters("create", doc_name, values if values is not None else {})
+
+
+@tool
+def get_plate_parameters(ctx: Context, doc_name: str) -> CallToolResult:
+    """Read the plate schema, evaluated lengths in mm, expressions, bindings and center coordinates."""
+    return _parameters("read", doc_name, {})
+
+
+@tool
+def update_plate_parameters(ctx: Context, doc_name: str, values: dict[str, StrictStr | StrictFloat]) -> CallToolResult:
+    """Update L, W, T, D, E as one transaction. Numbers are mm. Strings accept mm, cm, m
+    or a length expression such as =W + E + E. A literal removes a previous expression.
+    Returns actual values, centers, dependencies and changed object names.
+    """
+    return _parameters("update", doc_name, values)
 
 
 def _exchange(operation: str, **options: Any) -> CallToolResult:

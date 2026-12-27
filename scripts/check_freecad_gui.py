@@ -50,6 +50,54 @@ def compare_measurements(expected: Any, actual: Any, path: str = "") -> None:
         assert actual == expected, path
 
 
+async def check_parameters(call: Any, folder: Path, phase: str) -> None:
+    root = folder / "allowed"
+    name = "Plate"
+    history = []
+
+    async def request(op: str, error: bool = False, **values: Any) -> dict:
+        args = {"values": values} if values else {}
+        reply = json.loads(await call(op + "_plate_parameters", doc_name=name, error=error, **args))
+        history.append(reply)
+        return reply
+
+    if phase == "trusted":
+        await call("create_document", name=name)
+        p1 = await request("create")
+        await call("execute_code", code="import FreeCAD; plate = FreeCAD.getDocument('Plate'); refs = list(plate.Objects)")
+        await call("save_document_copy", doc_name=name, path=str(root / "P1.FCStd"))
+        for value in ("10 cm", "100 mm"):
+            assert (await request("update", L=value))["values_mm"] == p1["values_mm"]
+        for values in ({"L": "10 deg"}, {"T": "=X"}, {"L": "=W", "W": "=L"}, {"L": 120, "D": 22}):
+            bad = await request("update", True, **values)
+            assert bad["field"] in values and bad["mutation_outcome"] == "not_started"
+        assert (await request("get"))["values_mm"] == p1["values_mm"]
+        p2 = await request("update", L=120, W=70, T=8, D=8, E=10)
+        assert p2["centers_mm"] == [[10, 10], [110, 10], [110, 60], [10, 60]]
+        await call("save_document_copy", doc_name=name, path=str(root / "P2.FCStd"))
+        back = await request("update", **p1["values_mm"])
+        assert back["bindings"] == p1["bindings"] and back["values_mm"] == p1["values_mm"]
+        shift = await request("update", E=12)
+        assert shift["centers_mm"] == [[12, 12], [88, 12], [88, 48], [12, 48]]
+        assert "PlateBase" not in shift["changed_objects"]
+        await call("save_document_copy", doc_name=name, path=str(root / "Offset.FCStd"))
+        await request("update", E=10, L="=W + E + E + E + E")
+        await call("execute_code", code="assert plate.Objects == refs and not plate.HasPendingTransaction")
+        await call("save_document_copy", doc_name=name, path=str(root / "Formula.FCStd"))
+        await call("close_document", doc_name=name, discard_changes=True)
+    else:
+        for stem, volume in (("P1", 30000), ("P2", 67200), ("Offset", 30000), ("Formula", 30000)):
+            name = json.loads(await call("open_document", path=str(root / (stem + ".FCStd"))))["document_name"]
+            report = await request("get")
+            shape = json.loads(await call("inspect_shape", doc_name=name, obj_name="PlateBase"))
+            assert math.isclose(shape["volume"], volume, rel_tol=1e-6)
+            if stem == "Formula":
+                assert report["expressions"] == {"L": "W + E + E + E + E"}
+                assert (await request("update", W=65))["values_mm"]["L"] == 105
+            await call("close_document", doc_name=name, discard_changes=True)
+    (folder / ("parameters-" + phase + ".json")).write_text(json.dumps(history, indent=2))
+
+
 async def check_exchange(call: Any, folder: Path, phase: str) -> None:
     root = folder / "allowed"
     paths = [root / name for name in ("Две детали.FCStd", "Копия.FCStd", "Box.step", "Cylinder.stl")]
@@ -151,7 +199,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                 text = "\n".join(getattr(c, "text", "") for c in reply.content)
                 print(tool, text, flush=True)
                 assert bool(reply.model_dump(by_alias=True)["isError"]) == error, text
-                if tool in {"get_mass_properties", "inspect_shape", "measure_distance"}:
+                if tool.endswith("_plate_parameters") or tool in {"get_mass_properties", "inspect_shape", "measure_distance"}:
                     assert reply.model_dump(by_alias=True)["structuredContent"] == json.loads(text)
                 return text
 
@@ -167,11 +215,13 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
             assert {"get_mass_properties", "inspect_shape", "measure_distance"} <= names
             files = {"open_document", "close_document", "save_document_copy",
                      "import_step", "export_step", "export_stl"}
+            files.update({"get_plate_parameters", "create_plate_parameters", "update_plate_parameters"})
             if restricted:
                 assert names.isdisjoint(files)
             else:
                 assert files <= names
                 await check_exchange(call, Path(env["FC_TEST_RUN"]), phase)
+                await check_parameters(call, Path(env["FC_TEST_RUN"]), phase)
                 if phase == "readback":
                     return
             if phase == "trusted":
@@ -206,6 +256,12 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                 assert "outside" in reason.lower() and "project_roots" in reason
                 # Exercise the addon directly, independently of MCP tool filtering.
                 with ServerProxy(f"http://127.0.0.1:{ADDRESS[1]}", transport=_TimeoutTransport(timeout=5)) as rpc:
+                    try:
+                        await asyncio.to_thread(rpc.plate_parameters, "create", "CompatTest", {})
+                    except Fault as exc:
+                        assert exc.faultCode == 403 and "RESTRICTED_MODE" in exc.faultString
+                    else:
+                        raise AssertionError("Plate parameters accepted")
                     try:
                         await asyncio.to_thread(rpc.exchange_file, "close_document", {})
                     except Fault as exc:

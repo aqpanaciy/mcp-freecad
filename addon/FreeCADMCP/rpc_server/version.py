@@ -23,4 +23,5 @@ __version__ = _read_version()
 # Protocol 8 requires guarded reloads for externally updated documents.
 # Protocol 9 adds read-only BRep measurements.
 # Protocol 10 adds trusted file exchange.
-PROTOCOL_VERSION = 10
+# Protocol 11 adds plate parameters.
+PROTOCOL_VERSION = 11

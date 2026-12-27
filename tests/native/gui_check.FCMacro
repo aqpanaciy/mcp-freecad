@@ -20,7 +20,7 @@ def report(event: str, **fields: object) -> None:
 
 
 def close_test() -> None:
-    for name in ("CompatTest", "Outside", "Measurements", "Exchange", "StepImport", "Копия", "Две_детали"):
+    for name in ("Plate", "P1", "P2", "Offset", "Formula", "CompatTest", "Outside", "Measurements", "Exchange", "StepImport", "Копия", "Две_детали"):
         if name in App.listDocuments():
             App.closeDocument(name)
     QtCore.QTimer.singleShot(900, Gui.getMainWindow().close)
