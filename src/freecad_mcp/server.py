@@ -73,6 +73,7 @@ FemTimeout = Annotated[int, Field(strict=True, gt=0, le=2**31 - 1)]
 state = ServerState()
 
 RESTRICTED_TOOLS = frozenset({
+    "search_components", "insert_component", "audit_component_links",
     "validate_geometry",
     "create_part_design_plate", "inspect_body", "create_cube_body", "set_edge_finish",
     "create_plate_sketches", "create_sketch", "add_sketch_constraint", "inspect_sketch",
@@ -816,6 +817,41 @@ def get_objects(
         include_screenshot,
         view_name,
     )
+
+
+def _catalog(operation: str, **options: Any) -> CallToolResult:
+    try:
+        result = get_freecad_connection().component_catalog(operation, options)
+    except Exception as exc:
+        result = dict(success=False, code="CATALOG_RPC_FAILED", mutation_outcome="partial_or_unknown",
+                      error=f"{exc}. Check task and document state before retrying.")
+    return CallToolResult(content=json_response(result), structuredContent=result,
+                          isError=not result.get("success", False))
+
+
+@tool
+def search_components(ctx: Context, catalog_dir: str | None = None, sku: str | None = None,
+                      revision: str | None = None, family: str | None = None) -> CallToolResult:
+    """List exact matches without selecting a revision. Supply an absolute FC-08 catalog directory.
+    Omit catalog_dir for the legacy parts_library index (unknown fields are null, use insert_part_from_library).
+    """
+    return _catalog("search", catalog_dir=catalog_dir, sku=sku, revision=revision, family=family)
+
+
+@tool
+def insert_component(ctx: Context, doc_name: str, catalog_dir: str, sku: str, revision: str,
+                     sha256: str, position_mm: list[StrictFloat] | None = None) -> CallToolResult:
+    """Insert a pinned FC-08 solid from search_components at [x,y,z] mm (default origin).
+    Returns a stable instance ID and object_name for independent Placement edits via edit_object.
+    """
+    return _catalog("insert", doc_name=doc_name, catalog_dir=catalog_dir, sku=sku, revision=revision,
+                    sha256=sha256, position_mm=[0, 0, 0] if position_mm is None else position_mm)
+
+
+@tool
+def audit_component_links(ctx: Context, doc_name: str, catalog_dir: str) -> CallToolResult:
+    """Resolve each pinned instance against a local or relocated manifest. Never upgrade or edit the document."""
+    return _catalog("audit", doc_name=doc_name, catalog_dir=catalog_dir)
 
 
 def _design(operation: str, doc_name: str, **options: Any) -> CallToolResult:

@@ -50,6 +50,58 @@ def compare_measurements(expected: Any, actual: Any, path: str = "") -> None:
         assert actual == expected, path
 
 
+async def check_catalog(call: Any, folder: Path, phase: str) -> None:
+    root = folder / "allowed"
+    kit = root / "kit"
+    moved = root / "relocated"
+    saved = root / "Instances.FCStd"
+    history = []
+
+    async def invoke(tool: str, **args: Any) -> dict:
+        value = json.loads(await call(tool, **args))
+        history.append(value)
+        return value
+
+    if phase == "trusted":
+        doc = "Instances"
+        await call("create_document", name=doc)
+        legacy = await invoke("search_components")
+        assert any(i["family"] == "parts_library" and i["file"] == "Legacy.FCStd" for i in legacy["items"])
+        denied = await invoke("search_components", catalog_dir=str(folder), error=True)
+        assert denied["mutation_outcome"] == "not_started"
+        hits = await invoke("search_components", catalog_dir=str(kit), family="washer")
+        assert hits["match"] == "ambiguous" and len(hits["items"]) == 2
+        pin = dict(catalog_dir=str(kit), sku="WASHER-20X2", revision="1")
+        exact = await invoke("search_components", **pin)
+        assert exact["match"] == "unique"
+        item = exact["items"][0]
+        bad = await invoke("insert_component", doc_name=doc, **pin, sha256="0"*64, error=True)
+        assert bad["mutation_outcome"] == "not_started"
+        washers = [await invoke("insert_component", **pin, doc_name=doc, sha256=item["sha256"],
+                                position_mm=[0, 0, z]) for z in (3, 35)]
+        assert washers[0]["instance"] != washers[1]["instance"]
+        await call("edit_object", doc_name=doc, obj_name=washers[0]["object_name"],
+                   obj_properties={"Placement": {"Base": {"z": 4}}}, include_screenshot=False)
+        audit = await invoke("audit_component_links", doc_name=doc, catalog_dir=str(kit))
+        assert [row["position_mm"][2] for row in audit["links"]] == [4, 35]
+        assert hashlib.sha256((kit / item["file"]).read_bytes()).hexdigest() == item["sha256"]
+        await call("save_document_copy", doc_name=doc, path=str(saved))
+        await call("close_document", doc_name=doc, discard_changes=True)
+        kit.rename(moved)
+    else:
+        doc = (await invoke("open_document", path=str(saved)))["document_name"]
+        previous = json.loads((folder / "catalog-trusted.json").read_text())[-1]
+        audit = await invoke("audit_component_links", doc_name=doc, catalog_dir=str(moved))
+        assert audit == previous
+        broken = root / "substituted"
+        shutil.copytree(moved, broken)
+        shutil.copyfile(broken / "WASHER-24X3-r1.FCStd", broken / "WASHER-20X2-r1.FCStd")
+        bad = await invoke("audit_component_links", doc_name=doc, catalog_dir=str(broken), error=True)
+        assert len(bad["links"]) == 2 and not any(i["resolved"] for i in bad["links"])
+        await call("close_document", doc_name=doc, discard_changes=True)
+    (folder / f"catalog-{phase}.json").write_text(json.dumps(history, indent=2))
+
+
 async def check_design(call: Any, folder: Path, phase: str) -> None:
     root = folder / "allowed"
     history = []
@@ -335,6 +387,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                 assert bool(reply.model_dump(by_alias=True)["isError"]) == error, text
                 if "sketch" in tool or tool.endswith("_plate_parameters") or tool in {
                     "get_mass_properties", "inspect_shape", "measure_distance", "create_part_design_plate",
+                    "search_components", "insert_component", "audit_component_links",
                     "inspect_body", "create_cube_body", "set_edge_finish", "validate_geometry",
                 }:
                     assert reply.model_dump(by_alias=True)["structuredContent"] == json.loads(text)
@@ -352,6 +405,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
             assert {"get_mass_properties", "inspect_shape", "measure_distance"} <= names
             files = {"validate_geometry", "open_document", "close_document", "save_document_copy",
                      "import_step", "export_step", "export_stl"}
+            files.update({"search_components", "insert_component", "audit_component_links"})
             files.update({"create_part_design_plate", "inspect_body", "create_cube_body", "set_edge_finish"})
             files.update({"create_plate_sketches", "inspect_sketch", "create_sketch", "add_sketch_constraint"})
             files.update({"get_plate_parameters", "create_plate_parameters", "update_plate_parameters"})
@@ -359,6 +413,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                 assert names.isdisjoint(files)
             else:
                 assert files <= names
+                await check_catalog(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_design(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_exchange(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_parameters(call, Path(env["FC_TEST_RUN"]), phase)
@@ -396,6 +451,12 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                 assert "outside" in reason.lower() and "project_roots" in reason
                 # Exercise the addon directly, independently of MCP tool filtering.
                 with ServerProxy(f"http://127.0.0.1:{ADDRESS[1]}", transport=_TimeoutTransport(timeout=5)) as rpc:
+                    try:
+                        await asyncio.to_thread(rpc.component_catalog, "search", {})
+                    except Fault as exc:
+                        assert exc.faultCode == 403 and "RESTRICTED_MODE" in exc.faultString
+                    else:
+                        raise AssertionError("Catalog accepted")
                     try:
                         await asyncio.to_thread(rpc.part_design, "plate", "CompatTest", {})
                     except Fault as exc:
@@ -503,6 +564,14 @@ def main() -> None:
         env.pop(key, None)
     if sys.platform != "win32":
         raise RuntimeError("The desktop fixture requires Windows")
+    generator = ROOT / "scripts/build_component_catalog.py"
+    kit = allowed / "kit"
+    subprocess.run([binary / "FreeCADCmd.exe", "-c", f"import runpy;runpy.run_path({str(generator)!r})"],
+                   env=dict(env, FC08_OUTPUT=str(kit), FC08_REVISION="1"), stdin=subprocess.DEVNULL,
+                   check=True, timeout=90)
+    legacy = home / "Mod/parts_library"
+    legacy.mkdir()
+    shutil.copyfile(kit / "SHAFT-10X40-r1.FCStd", legacy / "Legacy.FCStd")
     scenario = ROOT / "tests/native/measurement_scenario.py"
     options = {"ADDON_PATH": str(home / "Mod/FreeCADMCP"), "OUTPUT_DIR": str(folder)}
     script = f"import runpy; runpy.run_path({str(scenario)!r}, init_globals={options!r})"

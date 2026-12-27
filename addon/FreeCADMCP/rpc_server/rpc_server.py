@@ -669,6 +669,14 @@ class FreeCADRPC:
             raise ValueError(f"Object '{obj_name}' not found in document '{doc_name}'.")
         return serialize_object(obj)
 
+    def component_catalog(self, operation: str, options: dict[str, Any]) -> dict[str, Any]:
+        self._require_method("component_catalog")
+        from rpc_server.catalog import catalog
+        return self._dispatch_gui(
+            lambda: catalog(FreeCAD, FreeCADGui, self._policy.roots, operation, options),
+            operation_name="component_catalog",
+        )
+
     def part_design(self, operation: str, doc_name: str, options: dict[str, Any]) -> dict[str, Any]:
         self._require_method("part_design")
         from rpc_server.design import design

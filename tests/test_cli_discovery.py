@@ -25,6 +25,7 @@ def test_cli_discovers_document_tools_without_freecad() -> None:
                     return {tool.name for tool in (await session.list_tools()).tools}
 
     names = asyncio.run(discover())
+    assert {"search_components", "insert_component", "audit_component_links"} <= names
     assert "validate_geometry" in names
     assert {"create_part_design_plate", "inspect_body", "create_cube_body", "set_edge_finish"} <= names
     assert {"create_plate_sketches", "create_sketch", "add_sketch_constraint", "inspect_sketch"} <= names

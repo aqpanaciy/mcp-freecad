@@ -17,7 +17,8 @@ from typing import Any
 # Protocol 11 adds plate parameters.
 # Protocol 12 adds native Sketcher profiles.
 # Protocol 13 adds Part Design bodies and edge finishes.
-PROTOCOL_VERSION = 13
+# Protocol 14 adds a revision-pinned component catalog.
+PROTOCOL_VERSION = 14
 
 try:
     __version__ = version("freecad-mcp")

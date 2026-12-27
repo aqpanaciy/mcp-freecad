@@ -133,6 +133,18 @@ def test_native_validation(tmp_path: Path) -> None:
     runpy.run_path(str(scenario))["exercise"](tmp_path, COMMAND)
 
 
+def test_native_catalog(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    scenario = root / "tests/native/catalog_scenario.py"
+    for phase in ("create", "insert", "read"):
+        options = dict(ADDON_PATH=str(root / "addon/FreeCADMCP"), OUTPUT_DIR=str(tmp_path),
+                       PHASE=phase, GENERATOR=str(root / "scripts/build_component_catalog.py"))
+        code = f"import runpy; runpy.run_path({str(scenario)!r}, init_globals={options!r})"
+        result = run_headless(code, 60, COMMAND)
+        assert result["success"], result
+        assert f"CATALOG_OK {phase}" in result["output"], result
+
+
 def test_native_design(tmp_path: Path) -> None:
     root = Path(__file__).resolve().parents[1]
     scenario = root / "tests/native/design_scenario.py"
