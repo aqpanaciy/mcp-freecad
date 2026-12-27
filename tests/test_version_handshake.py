@@ -69,6 +69,27 @@ def test_reload_never_falls_back_to_unguarded_addon() -> None:
     assert not calls
 
 
+@pytest.mark.parametrize("protocol", [7, None, "8", True])
+def test_reload_checks_live_protocol_before_mutation(protocol: object) -> None:
+    calls: list[str] = []
+
+    class Listener:
+        def get_rpc_status(self) -> dict:
+            return matching_status(protocol_version=protocol)
+
+        def reload_document_if_clean(self, name: str) -> dict:
+            calls.append(name)
+            return {"success": True}
+
+    with running_server(Listener()) as (host, port):
+        client = FreeCADConnection(host, port, timeout=2)
+        client.compatibility = {"state": "compatible", "protocol_version": 8}
+        reply = client.reload_document("Doc")
+    assert reply["code"] == "UNSUPPORTED_SAFE_RELOAD"
+    assert reply["mutation_outcome"] == "not_started"
+    assert not calls
+
+
 class OldestAddon:
     """Predates get_rpc_status entirely."""
 

@@ -47,6 +47,8 @@ def test_operations_do_not_share_a_blocked_create_connection(
     class Interface:
         def _dispatch(self, name: str, params: tuple[Any, ...]) -> dict[str, Any]:
             received.append((name, params))
+            if name == "get_rpc_status":
+                return {"protocol_version": 8}
             if name == "create_object" and params[1]["Name"] == "Plate":
                 entered.set()
                 assert release.wait(5)
@@ -67,7 +69,8 @@ def test_operations_do_not_share_a_blocked_create_connection(
             assert first.result(timeout=2) == {
                 "method": "create_object", "args": ["Doc", {"Name": "Plate"}],
             }
-    assert received == [("create_object", ("Doc", {"Name": "Plate"})), (wire_name, args)]
+    preflight = [("get_rpc_status", ())] if method == "reload_document" else []
+    assert received == [("create_object", ("Doc", {"Name": "Plate"})), *preflight, (wire_name, args)]
 
 
 def test_registered_tools_create_both_objects_and_preserve_nested_properties(

@@ -1,0 +1,96 @@
+"""GUI fixture for scripts/check_freecad_gui.py. No manual addon import or registration."""
+import json
+import os
+from pathlib import Path
+import traceback
+
+import FreeCAD as App
+import FreeCADGui as Gui
+from PySide import QtCore, QtWidgets
+
+root = Path(os.environ["FC_TEST_RUN"])
+phase = os.environ["FC_TEST_PHASE"]
+home = Path(os.environ["FREECAD_USER_HOME"])
+
+
+def report(event: str, **fields: object) -> None:
+    with (root / "events.jsonl").open("a", encoding="utf-8") as stream:
+        print(json.dumps(dict(phase=phase, event=event, **fields)), file=stream)
+
+
+def close_test() -> None:
+    for name in ("CompatTest", "Outside"):
+        if name in App.listDocuments():
+            App.closeDocument(name)
+    QtCore.QTimer.singleShot(900, Gui.getMainWindow().close)
+
+
+def verify_stop() -> None:
+    from rpc_server import rpc_server as srv
+    if srv._listener_state == "stopping":
+        QtCore.QTimer.singleShot(100, verify_stop)
+        return
+    if srv._listener_state == "stopped" and srv.rpc_server_instance is None:
+        report("stopped")
+    else:
+        report("error", detail=srv._listener_state)
+    close_test()
+
+
+def finish() -> None:
+    if not (root / (phase + ".done")).exists():
+        QtCore.QTimer.singleShot(100, finish)
+        return
+    try:
+        Gui.runCommand("Stop_RPC_Server")
+        if phase == "trusted":
+            doc = App.getDocument("CompatTest")
+            doc.recompute()
+            assert doc.Box.Length.Value == 25 and not doc.HasPendingTransaction
+            assert doc.Box.Shape.isValid() and abs(doc.Box.Shape.Volume - 750) < 1e-6
+            doc.saveAs(str(root / "CompatTest.FCStd"))
+        if phase == "restricted":
+            assert not App.getDocument("Outside").Objects
+            assert App.getDocument("CompatTest").Box.Shape.isValid()
+        report("stop_requested")
+    except Exception:
+        report("error", detail=traceback.format_exc())
+    finally:
+        QtCore.QTimer.singleShot(100, verify_stop)
+
+
+def begin() -> None:
+    try:
+        actual = Path(App.getUserAppDataDir()).resolve()
+        report("environment", version=App.Version(), qt=QtCore.qVersion(), profile=str(actual))
+        assert actual == home.resolve(), actual
+        assert "FreeCADMCPAddonWorkbench" in Gui.listWorkbenches()
+        Gui.activateWorkbench("FreeCADMCPAddonWorkbench")
+        assert Gui.activeWorkbench().name() == "FreeCADMCPAddonWorkbench"
+        bars = Gui.getMainWindow().findChildren(QtWidgets.QToolBar)
+        assert any(b.windowTitle() == "FreeCAD MCP" and b.actions() for b in bars), [
+            b.windowTitle() for b in bars]
+        from rpc_server import rpc_server as srv
+        assert Path(srv.__file__).resolve().is_relative_to(actual / "Mod" / "FreeCADMCP")
+        report("toolbar", module=srv.__file__)
+        if phase == "install":
+            close_test()
+            return
+        if phase == "restricted":
+            doc = App.openDocument(str(root / "CompatTest.FCStd"))
+            doc.recompute()
+            assert doc.Box.Shape.isValid() and abs(doc.Box.Shape.Volume - 750) < 1e-6
+            assert not doc.HasPendingTransaction
+            report("reopened", volume=doc.Box.Shape.Volume, pending=doc.HasPendingTransaction)
+            App.closeDocument(doc.Name)
+            App.newDocument("Outside").saveAs(str(root / "Outside.FCStd"))
+        Gui.runCommand("Start_RPC_Server")
+        assert srv.rpc_server_instance.server_address == ("127.0.0.1", 9875)
+        report("ready", address=srv.rpc_server_instance.server_address)
+        QtCore.QTimer.singleShot(100, finish)
+    except Exception:
+        report("error", detail=traceback.format_exc())
+        close_test()
+
+
+QtCore.QTimer.singleShot(300, begin)

@@ -177,7 +177,16 @@ class FreeCADConnection:
     def reload_document(self, doc_name: str) -> dict[str, Any]:
         # Never retry via the old method: a pre-protocol-8 addon can silently
         # discard unsaved edits, even if a previous listener was compatible.
+        # Do not rely on cached admission: the listener may have restarted.
         try:
+            status = self.get_rpc_status()
+            protocol = status.get("protocol_version") if isinstance(status, dict) else None
+            if type(protocol) is not int or protocol < 8:
+                return {
+                    "success": False, "mutation_outcome": "not_started",
+                    "code": "UNSUPPORTED_SAFE_RELOAD",
+                    "error": "Update the FreeCAD addon to RPC protocol 8 or later before reloading.",
+                }
             return self._call("reload_document_if_clean", doc_name)
         except xmlrpc.client.Fault as exc:
             if not is_missing_method_fault(exc):
