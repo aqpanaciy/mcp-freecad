@@ -22,4 +22,5 @@ __version__ = _read_version()
 # Must match PROTOCOL_VERSION in src/freecad_mcp/version.py.
 # Protocol 8 requires guarded reloads for externally updated documents.
 # Protocol 9 adds read-only BRep measurements.
-PROTOCOL_VERSION = 9
+# Protocol 10 adds trusted file exchange.
+PROTOCOL_VERSION = 10

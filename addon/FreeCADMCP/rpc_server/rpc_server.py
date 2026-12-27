@@ -669,6 +669,14 @@ class FreeCADRPC:
             raise ValueError(f"Object '{obj_name}' not found in document '{doc_name}'.")
         return serialize_object(obj)
 
+    def exchange_file(self, operation: str, options: dict[str, Any]) -> dict[str, Any]:
+        self._require_method("exchange_file")
+        from rpc_server.exchange import exchange
+        return self._dispatch_gui(
+            lambda: exchange(FreeCAD, FreeCADGui, self._policy.roots, operation, options),
+            operation_name="exchange_file",
+        )
+
     def measure_geometry(self, operation: str, doc_name: str, obj_name: str,
                          frame: str = "world", other: str | None = None,
                          density: float | None = None) -> dict[str, Any]:

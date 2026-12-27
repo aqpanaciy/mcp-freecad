@@ -258,6 +258,18 @@ class FreeCADConnection:
     def get_objects(self, doc_name: str) -> list[dict[str, Any]]:
         return self._call("get_objects", doc_name)
 
+    def exchange_file(self, operation: str, options: dict[str, Any]) -> dict[str, Any]:
+        try:
+            status = self.get_rpc_status()
+            protocol = status.get("protocol_version") if isinstance(status, dict) else None
+            if type(protocol) is int and protocol == 10:
+                return self._call("exchange_file", operation, options)
+        except xmlrpc.client.Fault as exc:
+            if not is_missing_method_fault(exc):
+                raise
+        return {"success": False, "mutation_outcome": "not_started", "code": "UNSUPPORTED_EXCHANGE",
+                "error": "File exchange requires matching RPC protocol 10."}
+
     def measure_geometry(self, operation: str, doc_name: str, obj_name: str,
                          frame: str = "world", other: str | None = None,
                          density: float | None = None) -> dict[str, Any]:

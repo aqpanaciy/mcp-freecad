@@ -92,3 +92,14 @@ def test_native_measurements(tmp_path: Path) -> None:
     result = run_headless(f"import runpy; runpy.run_path({str(scenario)!r}, init_globals={options!r})", 60, COMMAND)
     assert result["success"], result
     assert "NATIVE_MEASUREMENTS_OK" in result["output"], result
+
+
+def test_native_exchange(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    scenario = root / "tests/native/exchange_scenario.py"
+    for phase in ("write", "read"):
+        options = {"ADDON_PATH": str(root / "addon/FreeCADMCP"), "OUTPUT_DIR": str(tmp_path), "PHASE": phase}
+        code = f"import runpy; runpy.run_path({str(scenario)!r}, init_globals={options!r})"
+        result = run_headless(code, 60, COMMAND)
+        assert result["success"], result
+        assert f"NATIVE_EXCHANGE_OK {phase}" in result["output"], result

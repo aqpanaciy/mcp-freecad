@@ -1,6 +1,7 @@
 """Opt-in Windows desktop check. Run with the Python environment under test."""
 import argparse
 import asyncio
+import hashlib
 import json
 import math
 import os
@@ -20,14 +21,14 @@ from mcp.client.stdio import stdio_client
 from freecad_mcp.freecad_client import _TimeoutTransport
 
 ROOT = Path(__file__).resolve().parents[1]
-ADDRESS = ("127.0.0.1", 9875)
+ADDRESS = ("127.0.0.1", int(os.environ.get("FC_TEST_PORT", "9875")))
 
 
 def check_offline() -> None:
     with socket.socket() as sock:
         sock.settimeout(1)
         if sock.connect_ex(ADDRESS) == 0:
-            raise RuntimeError("RPC port 9875 is in use")
+            raise RuntimeError(f"RPC port {ADDRESS[1]} is in use")
 
 
 def compare_measurements(expected: Any, actual: Any, path: str = "") -> None:
@@ -49,9 +50,91 @@ def compare_measurements(expected: Any, actual: Any, path: str = "") -> None:
         assert actual == expected, path
 
 
+async def check_exchange(call: Any, folder: Path, phase: str) -> None:
+    root = folder / "allowed"
+    paths = [root / name for name in ("Две детали.FCStd", "Копия.FCStd", "Box.step", "Cylinder.stl")]
+    original, copy, step, stl = map(str, paths)
+    manifest = folder / "hashes.json"
+
+    def hashes() -> dict[str, str]:
+        return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
+
+    if phase == "trusted":
+        await call("execute_code", code="""
+import FreeCAD as App
+d = App.newDocument('Exchange')
+b = d.addObject('Part::Box', 'Block')
+b.Length, b.Width, b.Height = 20, 10, 3
+b.Placement = App.Placement(App.Vector(30,40,0), App.Rotation(App.Vector(0,0,1),90))
+c = d.addObject('Part::Cylinder', 'Round')
+c.Radius, c.Height = 10, 20
+d.recompute()
+""")
+        doc = dict(doc_name="Exchange")
+        await call("save_document_copy", path=original, **doc)
+        await call("save_document_copy", path=copy, **doc)
+        await call("export_step", obj_name="Block", path=step, **doc)
+        await call("export_stl", obj_name="Round", path=stl, linear_deflection_mm=0.01, **doc)
+        saved = hashes()
+        manifest.write_text(json.dumps(saved, indent=2))
+        await call("save_document_copy", path=original, error=True, **doc)
+        await call("export_step", obj_name="Round", path=step, error=True, **doc)
+        await call("export_step", obj_name="Round", path=step+".bad", error=True, **doc)
+        await call("save_document_copy", path=str(folder / "bad.FCStd"), error=True, **doc)
+        bad = root / "broken.FCStd"
+        bad.write_bytes(b"bad")
+        await call("open_document", path=str(bad), error=True)
+        await call("close_document", error=True, **doc)
+        await call("execute_code", code="assert not d.FileName and d.Block.Length.Value == 20")
+        await call("close_document", discard_changes=True, **doc)
+        assert hashes() == saved and not (folder / "bad.FCStd").exists()
+        return
+
+    saved = json.loads(manifest.read_text())
+    for path in (copy, original):
+        name = json.loads(await call("open_document", path=path))["document_name"]
+        await call("execute_code", code=f"""
+import FreeCAD as App
+d = App.getDocument({name!r})
+assert [(o.Name,o.TypeId) for o in d.Objects] == [('Block','Part::Box'), ('Round','Part::Cylinder')]
+assert (d.Block.Length.Value,d.Block.Width.Value,d.Block.Height.Value) == (20,10,3)
+assert (d.Round.Radius.Value,d.Round.Height.Value) == (10,20)
+assert d.Round.Placement.isIdentity()
+assert (d.Block.Placement.Base-App.Vector(30,40,0)).Length < 1e-4
+assert (d.Block.Placement.Rotation.multVec(App.Vector(1,0,0))-App.Vector(0,1,0)).Length < 1e-6
+""")
+        if path == copy:
+            await call("edit_object", doc_name=name, obj_name="Block", obj_properties={"Length": 25})
+            await call("close_document", doc_name=name, error=True)
+            await call("execute_code", code="assert d.Block.Length.Value == 25; d.save()")
+        await call("close_document", doc_name=name, discard_changes=(path == copy))
+    name = json.loads(await call("open_document", path=copy))["document_name"]
+    changed = json.loads(await call("inspect_shape", doc_name=name, obj_name="Block"))
+    assert math.isclose(changed["volume"], 750, rel_tol=1e-6)
+    await call("close_document", doc_name=name)
+    imported = json.loads(await call("import_step", path=step))
+    doc = imported["document_name"]
+    info = json.loads(await call("inspect_shape", doc_name=doc, obj_name=imported["object_name"]))
+    assert info["solid_count"] == 1 and math.isclose(info["volume"], 600, rel_tol=1e-5)
+    for key, expected in (("min", (20,40,0)), ("max", (30,60,3))):
+        assert all(abs(a-b) < 0.001 for a,b in zip(info["bounds"][key], expected, strict=True))
+    await call("close_document", doc_name=doc, discard_changes=True)
+    await call("execute_code", code=f"""
+import Mesh, math
+m = Mesh.Mesh({stl!r})
+bb = m.BoundBox
+print(m.CountFacets, m.Volume, bb)
+assert m.CountFacets > 0 and m.isSolid() and math.isclose(m.Volume,2000*math.pi,rel_tol=0.005)
+assert all(abs(a-b)<0.05 for a,b in zip((bb.XMin,bb.YMin,bb.ZMin,bb.XMax,bb.YMax,bb.ZMax),(-10,-10,0,10,10,20)))
+""")
+    after = hashes()
+    assert [key for key in saved if saved[key] != after[key]] == [paths[1].name]
+    (folder / "after.json").write_text(json.dumps(after, indent=2))
+
+
 async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
     restricted = phase == "restricted"
-    args = ["--host", ADDRESS[0], "--only-text-feedback", "--freecadcmd", str(binary)]
+    args = ["--rpc-port", str(ADDRESS[1]), "--host", ADDRESS[0], "--only-text-feedback", "--freecadcmd", str(binary)]
     if restricted:
         args.append("--restricted")
     cli = Path(sys.executable).with_name("freecad-mcp.exe")
@@ -79,9 +162,18 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                 return
             status = json.loads(await call("get_rpc_status"))
             assert status["rpc_server"] == "running" and status["version_check"] == "ok"
-            assert status["access_policy"]["mode"] == phase
+            assert status["access_policy"]["mode"] == ("restricted" if restricted else "trusted")
             assert not status["configuration"]["applied"]["remote_enabled"]
             assert {"get_mass_properties", "inspect_shape", "measure_distance"} <= names
+            files = {"open_document", "close_document", "save_document_copy",
+                     "import_step", "export_step", "export_stl"}
+            if restricted:
+                assert names.isdisjoint(files)
+            else:
+                assert files <= names
+                await check_exchange(call, Path(env["FC_TEST_RUN"]), phase)
+                if phase == "readback":
+                    return
             if phase == "trusted":
                 folder = Path(env["FC_TEST_RUN"])
                 expected = json.loads((folder / "headless.json").read_text(encoding="utf-8"))
@@ -113,7 +205,13 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                 reason = await call("create_object", doc_name="Outside", error=True, **box)
                 assert "outside" in reason.lower() and "project_roots" in reason
                 # Exercise the addon directly, independently of MCP tool filtering.
-                with ServerProxy("http://127.0.0.1:9875", transport=_TimeoutTransport(timeout=5)) as rpc:
+                with ServerProxy(f"http://127.0.0.1:{ADDRESS[1]}", transport=_TimeoutTransport(timeout=5)) as rpc:
+                    try:
+                        await asyncio.to_thread(rpc.exchange_file, "close_document", {})
+                    except Fault as exc:
+                        assert exc.faultCode == 403 and "RESTRICTED_MODE" in exc.faultString
+                    else:
+                        raise AssertionError("File exchange accepted")
                     try:
                         await asyncio.to_thread(rpc.execute_code, "pass")
                     except Fault as exc:
@@ -202,7 +300,7 @@ def main() -> None:
     script = f"import runpy; runpy.run_path({str(scenario)!r}, init_globals={options!r})"
     subprocess.run([binary / "FreeCADCmd.exe", "-c", script], env=env, stdin=subprocess.DEVNULL,
                    check=True, timeout=90)
-    for phase in ("install", "trusted", "restricted"):
+    for phase in ("install", "trusted", "readback", "restricted"):
         desktop(binary, folder, phase, env)
     env["FREECAD_MCP_RESTRICTED"] = "0"
     asyncio.run(exercise(binary / "FreeCADCmd.exe", "offline", env))

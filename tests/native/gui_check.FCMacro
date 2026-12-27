@@ -20,7 +20,7 @@ def report(event: str, **fields: object) -> None:
 
 
 def close_test() -> None:
-    for name in ("CompatTest", "Outside", "Measurements"):
+    for name in ("CompatTest", "Outside", "Measurements", "Exchange", "StepImport", "Копия", "Две_детали"):
         if name in App.listDocuments():
             App.closeDocument(name)
     QtCore.QTimer.singleShot(900, Gui.getMainWindow().close)
@@ -99,8 +99,12 @@ def begin() -> None:
             report("reopened", volume=doc.Box.Shape.Volume, pending=doc.HasPendingTransaction)
             App.closeDocument(doc.Name)
             App.newDocument("Outside").saveAs(str(root / "Outside.FCStd"))
-        Gui.runCommand("Start_RPC_Server")
-        assert srv.rpc_server_instance.server_address == ("127.0.0.1", 9875)
+        port = int(os.environ.get("FC_TEST_PORT", "9875"))
+        if port == 9875:
+            Gui.runCommand("Start_RPC_Server")
+        else:
+            srv.start_rpc_server(port)
+        assert srv.rpc_server_instance.server_address == ("127.0.0.1", port)
         report("ready", address=srv.rpc_server_instance.server_address)
         QtCore.QTimer.singleShot(100, finish)
     except Exception:

@@ -13,7 +13,8 @@ from typing import Any
 # Must match PROTOCOL_VERSION in addon/FreeCADMCP/rpc_server/version.py.
 # Protocol 8 requires guarded reloads for externally updated documents.
 # Protocol 9 adds read-only BRep measurements.
-PROTOCOL_VERSION = 9
+# Protocol 10 adds trusted file exchange.
+PROTOCOL_VERSION = 10
 
 try:
     __version__ = version("freecad-mcp")

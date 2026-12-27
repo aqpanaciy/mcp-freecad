@@ -73,6 +73,7 @@ FemTimeout = Annotated[int, Field(strict=True, gt=0, le=2**31 - 1)]
 state = ServerState()
 
 RESTRICTED_TOOLS = frozenset({
+    "open_document", "save_document_copy", "close_document", "import_step", "export_step", "export_stl",
     "execute_code", "execute_code_async", "execute_code_headless",
     "run_fem_analysis", "reload_document", "insert_part_from_library",
     "get_parts_list", "get_async_status",
@@ -241,7 +242,7 @@ def _check_freecad_connection(current: ServerState) -> FreeCADConnection:
         connection = current.freecad_connection
         host, token = current.rpc_host, current.auth_token
     if connection is None:
-        connection = FreeCADConnection(host=host, port=9875, token=token)
+        connection = FreeCADConnection(host=host, port=current.rpc_port, token=token)
         connection.restricted_mode = current.restricted_mode
         try:
             # ping() raises, rather than returning False, when nothing listens.
@@ -813,6 +814,58 @@ def get_objects(
     )
 
 
+def _exchange(operation: str, **options: Any) -> CallToolResult:
+    try:
+        result = get_freecad_connection().exchange_file(operation, options)
+    except Exception as exc:
+        result = {"success": False, "code": "EXCHANGE_RPC_FAILED", "mutation_outcome": "partial_or_unknown",
+                  "error": f"{exc}. Check document and disk state before retrying."}
+    return CallToolResult(content=json_response(result), structuredContent=result,
+                          isError=not result.get("success", False))
+
+
+@tool
+def open_document(ctx: Context, path: str) -> CallToolResult:
+    """Open a trusted FCStd by absolute path under an addon project root. Return its actual document name."""
+    return _exchange("open_document", path=path)
+
+
+@tool
+def save_document_copy(ctx: Context, doc_name: str, path: str,
+                       overwrite: Annotated[bool, Field(strict=True)] = False) -> CallToolResult:
+    """Save an editable FCStd copy under a project root without rebinding or marking the source saved."""
+    return _exchange("save_document_copy", doc_name=doc_name, path=path, overwrite=overwrite)
+
+
+@tool
+def close_document(ctx: Context, doc_name: str,
+                   discard_changes: Annotated[bool, Field(strict=True)] = False) -> CallToolResult:
+    """Close by internal name. Unsaved documents require discard_changes=true. Finish edits first."""
+    return _exchange("close_document", doc_name=doc_name, discard_changes=discard_changes)
+
+
+@tool
+def import_step(ctx: Context, path: str) -> CallToolResult:
+    """Read STEP solids into one feature in a new unsaved document. Use an absolute project path."""
+    return _exchange("import_step", path=path)
+
+
+@tool
+def export_step(ctx: Context, doc_name: str, obj_name: str, path: str,
+                overwrite: Annotated[bool, Field(strict=True)] = False) -> CallToolResult:
+    """Write one solid feature in world coordinates to an absolute project STEP path."""
+    return _exchange("export_step", doc_name=doc_name, obj_name=obj_name, path=path, overwrite=overwrite)
+
+
+@tool
+def export_stl(ctx: Context, doc_name: str, obj_name: str, path: str,
+               linear_deflection_mm: Annotated[float, Field(gt=0, strict=True)] = 0.01,
+               overwrite: Annotated[bool, Field(strict=True)] = False) -> CallToolResult:
+    """Mesh one solid feature in world coordinates. STL numbers represent mm. Use an absolute project path."""
+    return _exchange("export_stl", doc_name=doc_name, obj_name=obj_name, path=path,
+                     linear_deflection_mm=linear_deflection_mm, overwrite=overwrite)
+
+
 def _measurement(operation: str, doc_name: str, obj_name: str, frame: str = "world",
                  other: str | None = None, density: float | None = None) -> CallToolResult:
     try:
@@ -1140,6 +1193,7 @@ def main() -> None:
     parser.add_argument("--version", action="version", version=f"freecad-mcp {__version__}")
     parser.add_argument("--restricted", action="store_true", help="Disable Python/headless/FEM and require an owner-configured restricted FreeCAD addon")
     parser.add_argument("--only-text-feedback", action="store_true", help="Only return text feedback")
+    parser.add_argument("--rpc-port", type=parse_listen_port, default=9875, help="FreeCAD RPC port")
     parser.add_argument("--host", type=_validate_host, default="localhost", help="Host address of the FreeCAD RPC server to connect to (default: localhost)")
     parser.add_argument(
         "--auth-token",
@@ -1212,6 +1266,7 @@ def main() -> None:
             parser.error(str(e))
     state.only_text_feedback = args.only_text_feedback
     state.rpc_host = args.host
+    state.rpc_port = args.rpc_port
     state.auth_token = args.auth_token or os.environ.get("FREECAD_MCP_TOKEN") or None
     from .headless import parse_command
     state.freecadcmd = parse_command(args.freecadcmd)

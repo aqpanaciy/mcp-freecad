@@ -18,6 +18,7 @@ PRIMITIVES = {
     "Part::Torus": {"Radius1", "Radius2", "Angle1", "Angle2", "Angle3"},
 }
 BLOCKED_METHODS = {
+    "exchange_file",
     "execute_code", "execute_code_async", "run_fem_analysis",
     "reload_document", "insert_part_from_library", "get_parts_list", "get_async_status",
     "create_spatial_comment", "list_spatial_comments", "update_spatial_comment",
@@ -70,7 +71,7 @@ class AccessPolicy:
         if not isinstance(roots, list) or any(not isinstance(p, str) for p in roots):
             raise ValueError("project_roots must be a list of absolute directory paths")
         resolved = []
-        if enabled:
+        if roots:
             for value in roots:
                 path = Path(value).expanduser()
                 if not path.is_absolute():
