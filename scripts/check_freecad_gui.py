@@ -55,6 +55,28 @@ async def check_parameters(call: Any, folder: Path, phase: str) -> None:
     name = "Plate"
     history = []
 
+    sketches = []
+
+    async def inspect(length: float, width: float, diameter: float, offset: float) -> None:
+        for obj in ("BaseSketch", "HoleSketch"):
+            data = json.loads(await call("inspect_sketch", doc_name=name, name=obj))
+            sketches.append(data)
+            assert data["fully_constrained"] and data["dof"] == 0 and data["closed_profile"]
+            assert not data["conflicts"] and not data["redundant"] and not data["malformed"]
+            geo = [g for g in data["geometry"] if not g["construction"]]
+            assert len(geo) == 4
+            if obj == "BaseSketch":
+                points = [(0, 0), (length, 0), (length, width), (0, width)]
+                for i, g in enumerate(geo):
+                    assert math.dist(g["start"][:2], points[i]) < 1e-4
+                    assert math.dist(g["end"][:2], points[(i+1) % 4]) < 1e-4
+            else:
+                x, y = length - offset, width - offset
+                targets = [(offset, offset), (x, offset), (x, y), (offset, y)]
+                for g, point in zip(geo, targets, strict=True):
+                    assert math.dist(g["center"][:2], point) < 1e-4
+                    assert abs(g["diameter"] - diameter) < 1e-4
+
     async def request(op: str, error: bool = False, **values: Any) -> dict:
         args = {"values": values} if values else {}
         reply = json.loads(await call(op + "_plate_parameters", doc_name=name, error=error, **args))
@@ -64,6 +86,14 @@ async def check_parameters(call: Any, folder: Path, phase: str) -> None:
     if phase == "trusted":
         await call("create_document", name=name)
         p1 = await request("create")
+        await call("create_plate_sketches", doc_name=name)
+        await inspect(100, 60, 6, 10)
+        failed = json.loads(await call("add_sketch_constraint", doc_name=name, name="BaseSketch",
+                                       kind="DistanceX", first=0, value_mm=99, error=True))
+        assert failed["mutation_outcome"] == "rolled_back"
+        assert failed["constraint_index"] + 1 in failed["diagnostics"]["conflicts"]
+        sketches.append(failed)
+        await inspect(100, 60, 6, 10)
         await call("execute_code", code="import FreeCAD; plate = FreeCAD.getDocument('Plate'); refs = list(plate.Objects)")
         await call("save_document_copy", doc_name=name, path=str(root / "P1.FCStd"))
         for value in ("10 cm", "100 mm"):
@@ -73,28 +103,43 @@ async def check_parameters(call: Any, folder: Path, phase: str) -> None:
             assert bad["field"] in values and bad["mutation_outcome"] == "not_started"
         assert (await request("get"))["values_mm"] == p1["values_mm"]
         p2 = await request("update", L=120, W=70, T=8, D=8, E=10)
+        await inspect(120, 70, 8, 10)
         assert p2["centers_mm"] == [[10, 10], [110, 10], [110, 60], [10, 60]]
         await call("save_document_copy", doc_name=name, path=str(root / "P2.FCStd"))
         back = await request("update", **p1["values_mm"])
         assert back["bindings"] == p1["bindings"] and back["values_mm"] == p1["values_mm"]
         shift = await request("update", E=12)
+        await inspect(100, 60, 6, 12)
         assert shift["centers_mm"] == [[12, 12], [88, 12], [88, 48], [12, 48]]
         assert "PlateBase" not in shift["changed_objects"]
         await call("save_document_copy", doc_name=name, path=str(root / "Offset.FCStd"))
         await request("update", E=10, L="=W + E + E + E + E")
         await call("execute_code", code="assert plate.Objects == refs and not plate.HasPendingTransaction")
         await call("save_document_copy", doc_name=name, path=str(root / "Formula.FCStd"))
+        await call("create_sketch", doc_name=name, name="Gap", plane="XZ", lines=[[0, 0, 10, 0]])
+        await call("add_sketch_constraint", doc_name=name, name="Gap", kind="Horizontal", first=0)
+        gap = json.loads(await call("inspect_sketch", doc_name=name, name="Gap", error=True))
+        assert gap["profile_errors"][0]["code"] == "OPEN_CONTOUR" and gap["dof"] > 0
+        await call("create_sketch", doc_name=name, name="Cross", plane="YZ",
+                   lines=[[0,0,10,10], [10,10,0,10], [0,10,10,0], [10,0,0,0]])
+        cross = json.loads(await call("inspect_sketch", doc_name=name, name="Cross", error=True))
+        assert {"code": "SELF_INTERSECTION", "elements": [0, 2]} in cross["profile_errors"]
+        sketches.extend([gap, cross])
         await call("close_document", doc_name=name, discard_changes=True)
     else:
         for stem, volume in (("P1", 30000), ("P2", 67200), ("Offset", 30000), ("Formula", 30000)):
             name = json.loads(await call("open_document", path=str(root / (stem + ".FCStd"))))["document_name"]
             report = await request("get")
+            await inspect(*{"P1": (100, 60, 6, 10), "P2": (120, 70, 8, 10),
+                            "Offset": (100, 60, 6, 12), "Formula": (100, 60, 6, 10)}[stem])
             shape = json.loads(await call("inspect_shape", doc_name=name, obj_name="PlateBase"))
             assert math.isclose(shape["volume"], volume, rel_tol=1e-6)
             if stem == "Formula":
                 assert report["expressions"] == {"L": "W + E + E + E + E"}
                 assert (await request("update", W=65))["values_mm"]["L"] == 105
+                await inspect(105, 65, 6, 10)
             await call("close_document", doc_name=name, discard_changes=True)
+    (folder / ("sketches-" + phase + ".json")).write_text(json.dumps(sketches, indent=2))
     (folder / ("parameters-" + phase + ".json")).write_text(json.dumps(history, indent=2))
 
 
@@ -199,7 +244,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                 text = "\n".join(getattr(c, "text", "") for c in reply.content)
                 print(tool, text, flush=True)
                 assert bool(reply.model_dump(by_alias=True)["isError"]) == error, text
-                if tool.endswith("_plate_parameters") or tool in {"get_mass_properties", "inspect_shape", "measure_distance"}:
+                if "sketch" in tool or tool.endswith("_plate_parameters") or tool in {"get_mass_properties", "inspect_shape", "measure_distance"}:
                     assert reply.model_dump(by_alias=True)["structuredContent"] == json.loads(text)
                 return text
 
@@ -215,6 +260,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
             assert {"get_mass_properties", "inspect_shape", "measure_distance"} <= names
             files = {"open_document", "close_document", "save_document_copy",
                      "import_step", "export_step", "export_stl"}
+            files.update({"create_plate_sketches", "inspect_sketch", "create_sketch", "add_sketch_constraint"})
             files.update({"get_plate_parameters", "create_plate_parameters", "update_plate_parameters"})
             if restricted:
                 assert names.isdisjoint(files)
@@ -256,6 +302,12 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                 assert "outside" in reason.lower() and "project_roots" in reason
                 # Exercise the addon directly, independently of MCP tool filtering.
                 with ServerProxy(f"http://127.0.0.1:{ADDRESS[1]}", transport=_TimeoutTransport(timeout=5)) as rpc:
+                    try:
+                        await asyncio.to_thread(rpc.sketch_operation, "plate", "CompatTest", {})
+                    except Fault as exc:
+                        assert exc.faultCode == 403 and "RESTRICTED_MODE" in exc.faultString
+                    else:
+                        raise AssertionError("Sketch operation accepted")
                     try:
                         await asyncio.to_thread(rpc.plate_parameters, "create", "CompatTest", {})
                     except Fault as exc:

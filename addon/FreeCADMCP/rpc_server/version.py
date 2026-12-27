@@ -24,4 +24,5 @@ __version__ = _read_version()
 # Protocol 9 adds read-only BRep measurements.
 # Protocol 10 adds trusted file exchange.
 # Protocol 11 adds plate parameters.
-PROTOCOL_VERSION = 11
+# Protocol 12 adds native Sketcher profiles.
+PROTOCOL_VERSION = 12

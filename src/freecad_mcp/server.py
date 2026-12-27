@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from typing import Annotated, Any, AsyncIterator, Callable, Dict, Literal
 
 import anyio
-from pydantic import Field, StrictFloat, StrictStr
+from pydantic import Field, StrictFloat, StrictInt, StrictStr
 
 try:
     # mcp 1.x
@@ -73,6 +73,7 @@ FemTimeout = Annotated[int, Field(strict=True, gt=0, le=2**31 - 1)]
 state = ServerState()
 
 RESTRICTED_TOOLS = frozenset({
+    "create_plate_sketches", "create_sketch", "add_sketch_constraint", "inspect_sketch",
     "create_plate_parameters", "get_plate_parameters", "update_plate_parameters",
     "open_document", "save_document_copy", "close_document", "import_step", "export_step", "export_stl",
     "execute_code", "execute_code_async", "execute_code_headless",
@@ -813,6 +814,60 @@ def get_objects(
         include_screenshot,
         view_name,
     )
+
+
+def _sketch(operation: str, doc_name: str, **options: Any) -> CallToolResult:
+    try:
+        result = get_freecad_connection().sketch_operation(operation, doc_name, options)
+    except Exception as exc:
+        result = {"success": False, "code": "SKETCH_RPC_FAILED", "mutation_outcome": "partial_or_unknown",
+                  "error": f"{exc}. Check task and document state before retrying."}
+    return CallToolResult(content=json_response(result), structuredContent=result,
+                          isError=not result.get("success", False))
+
+
+@tool
+def create_plate_sketches(ctx: Context, doc_name: str,
+                          plane: Literal["XY", "XZ", "YZ"] = "XY") -> CallToolResult:
+    """Create fully constrained BaseSketch and HoleSketch linked to existing plate parameters."""
+    return _sketch("plate", doc_name, plane=plane)
+
+
+@tool
+def create_sketch(ctx: Context, doc_name: str, name: str,
+                  plane: Literal["XY", "XZ", "YZ"] = "XY",
+                  lines: list[list[StrictFloat]] | None = None,
+                  circles: list[list[StrictFloat]] | None = None,
+                  construction: list[StrictInt] | None = None) -> CallToolResult:
+    """Create an unconstrained sketch in mm. Lines [x1,y1,x2,y2] precede circles [x,y,radius].
+    Construction contains zero-based geometry indices. Inspect before using as a profile.
+    """
+    return _sketch("create", doc_name, name=name, plane=plane, lines=lines or [],
+                   circles=circles or [], construction=construction or [])
+
+
+@tool
+def add_sketch_constraint(ctx: Context, doc_name: str, name: str,
+                          kind: Literal["Coincident", "Horizontal", "Vertical", "Equal",
+                                        "DistanceX", "DistanceY", "Diameter"],
+                          first: StrictInt, second: StrictInt | None = None,
+                          first_pos: StrictInt | None = None, second_pos: StrictInt | None = None,
+                          value_mm: StrictFloat | None = None) -> CallToolResult:
+    """Add one constraint and roll back solver failures. Geometry indices start at zero.
+    Positions 1/2 mean start/end, 3 circle center. Origin is second=-1, second_pos=1.
+    DistanceX/Y without first_pos dimension a line, otherwise a point from the origin.
+    """
+    return _sketch("constrain", doc_name, name=name, kind=kind, first=first, second=second,
+                   first_pos=first_pos, second_pos=second_pos, value_mm=value_mm)
+
+
+@tool
+def inspect_sketch(ctx: Context, doc_name: str, name: str,
+                   require_closed: Annotated[bool, Field(strict=True)] = True) -> CallToolResult:
+    """Report local geometry, degrees of freedom, constraints and profile errors.
+    Solver conflict numbers start at one. Use require_closed=false for unfinished profiles.
+    """
+    return _sketch("inspect", doc_name, name=name, require_closed=require_closed)
 
 
 def _parameters(operation: str, doc_name: str, values: dict[str, Any]) -> CallToolResult:
