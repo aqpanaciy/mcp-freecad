@@ -25,4 +25,5 @@ __version__ = _read_version()
 # Protocol 10 adds trusted file exchange.
 # Protocol 11 adds plate parameters.
 # Protocol 12 adds native Sketcher profiles.
-PROTOCOL_VERSION = 12
+# Protocol 13 adds Part Design bodies and edge finishes.
+PROTOCOL_VERSION = 13

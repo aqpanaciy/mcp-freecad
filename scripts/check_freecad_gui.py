@@ -50,6 +50,84 @@ def compare_measurements(expected: Any, actual: Any, path: str = "") -> None:
         assert actual == expected, path
 
 
+async def check_design(call: Any, folder: Path, phase: str) -> None:
+    root = folder / "allowed"
+    history = []
+
+    async def invoke(tool: str, **args: Any) -> dict:
+        value = json.loads(await call(tool, **args))
+        history.append(value)
+        return value
+
+    async def check(doc: str, l: int, w: int, t: int, d: int) -> None:
+        data = await invoke("inspect_body", doc_name=doc)
+        assert data["tip"] == "Pocket" and data["solid_count"] == 1
+        assert [f["name"] for f in data["features"]] == ["BaseSketch", "Pad", "HoleSketch", "Pocket"]
+        assert math.isclose(data["volume_mm3"], (l*w - math.pi*d*d)*t, rel_tol=1e-6)
+        assert math.dist(data["center_mm"], [l/2, w/2, t/2]) < 1e-4
+        assert math.dist(data["bounds_mm"], [0, 0, 0, l, w, t]) < 1e-4
+        centers = [[10, 10], [l-10, 10], [l-10, w-10], [10, w-10]]
+        for hole, center in zip(data["holes"], centers, strict=True):
+            assert hole["through"] and math.dist(hole["center_mm"], center) < 1e-4
+            assert abs(hole["diameter_mm"]-d) < 1e-4 and math.dist(hole["rim_z_mm"], [0, t]) < 1e-4
+
+    cube = str(root / "Cube.FCStd")
+    if phase == "trusted":
+        doc = "Design"
+        await call("create_document", name=doc)
+        bad = await invoke("create_part_design_plate", doc_name=doc, values={"T": 0}, error=True)
+        assert bad["mutation_outcome"] == "not_started"
+        await invoke("create_part_design_plate", doc_name=doc)
+        await check(doc, 100, 60, 5, 6)
+        await call("save_document_copy", doc_name=doc, path=str(root / "DesignP1.FCStd"))
+        await call("export_step", doc_name=doc, obj_name="Body", path=str(root / "Body.step"))
+        await call("export_step", doc_name=doc, obj_name="Pad", path=str(root / "Pad.step"), error=True)
+        assert not (root / "Pad.step").exists()
+        await invoke("update_plate_parameters", doc_name=doc, values=dict(L=120, W=70, T=8, D=8))
+        await check(doc, 120, 70, 8, 8)
+        await call("save_document_copy", doc_name=doc, path=str(root / "DesignP2.FCStd"))
+        await invoke("update_plate_parameters", doc_name=doc, values=dict(L=100, W=60, T=5, D=6))
+        bad = await invoke("update_plate_parameters", doc_name=doc, values={"T": 0}, error=True)
+        assert bad["mutation_outcome"] == "not_started"
+        await check(doc, 100, 60, 5, 6)
+        await call("close_document", doc_name=doc, discard_changes=True)
+        await call("create_document", name="Seed")
+        await invoke("create_cube_body", doc_name="Seed", side_mm=20)
+        await call("save_document_copy", doc_name="Seed", path=cube)
+        await call("close_document", doc_name="Seed", discard_changes=True)
+        for kind, size in (("Chamfer", 1), ("Fillet", 2)):
+            doc = (await invoke("open_document", path=cube))["document_name"]
+            args = dict(doc_name=doc, body="Cube", kind=kind, edge_index=1)
+            finish = await invoke("set_edge_finish", **args, size_mm=size)
+            assert finish["volume_mm3"] < 8000 and finish["tip"] == kind
+            await call("save_document_copy", doc_name=doc, path=str(root / (kind + ".FCStd")))
+            if kind == "Fillet":
+                fail = await invoke("set_edge_finish", **args, size_mm=25, error=True)
+                assert fail["mutation_outcome"] == "rolled_back"
+                current = await invoke("inspect_body", doc_name=doc, body="Cube")
+                assert current["tip"] == kind and math.isclose(current["volume_mm3"], finish["volume_mm3"])
+            await call("close_document", doc_name=doc, discard_changes=True)
+    else:
+        for stem, dims in (("DesignP1", (100, 60, 5, 6)), ("DesignP2", (120, 70, 8, 8))):
+            doc = (await invoke("open_document", path=str(root / (stem + ".FCStd"))))["document_name"]
+            await check(doc, *dims)
+            if stem == "DesignP1":
+                await invoke("update_plate_parameters", doc_name=doc, values={"T": 9})
+                await check(doc, 100, 60, 9, 6)
+            await call("close_document", doc_name=doc, discard_changes=True)
+        for kind in ("Chamfer", "Fillet"):
+            doc = (await invoke("open_document", path=str(root / (kind + ".FCStd"))))["document_name"]
+            original = await invoke("inspect_body", doc_name=doc, body="Cube")
+            edited = await invoke("set_edge_finish", doc_name=doc, body="Cube", kind=kind, size_mm=1.5)
+            assert edited["tip"] == original["tip"] == kind and edited["volume_mm3"] != original["volume_mm3"]
+            await call("close_document", doc_name=doc, discard_changes=True)
+        step = await invoke("import_step", path=str(root / "Body.step"))
+        info = await invoke("inspect_shape", doc_name=step["document_name"], obj_name=step["object_name"])
+        assert info["solid_count"] == 1 and math.isclose(info["volume"], (6000 - 36*math.pi)*5, rel_tol=1e-5)
+        await call("close_document", doc_name=step["document_name"], discard_changes=True)
+    (folder / ("design-" + phase + ".json")).write_text(json.dumps(history, indent=2))
+
+
 async def check_parameters(call: Any, folder: Path, phase: str) -> None:
     root = folder / "allowed"
     name = "Plate"
@@ -244,7 +322,10 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                 text = "\n".join(getattr(c, "text", "") for c in reply.content)
                 print(tool, text, flush=True)
                 assert bool(reply.model_dump(by_alias=True)["isError"]) == error, text
-                if "sketch" in tool or tool.endswith("_plate_parameters") or tool in {"get_mass_properties", "inspect_shape", "measure_distance"}:
+                if "sketch" in tool or tool.endswith("_plate_parameters") or tool in {
+                    "get_mass_properties", "inspect_shape", "measure_distance", "create_part_design_plate",
+                    "inspect_body", "create_cube_body", "set_edge_finish",
+                }:
                     assert reply.model_dump(by_alias=True)["structuredContent"] == json.loads(text)
                 return text
 
@@ -260,12 +341,14 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
             assert {"get_mass_properties", "inspect_shape", "measure_distance"} <= names
             files = {"open_document", "close_document", "save_document_copy",
                      "import_step", "export_step", "export_stl"}
+            files.update({"create_part_design_plate", "inspect_body", "create_cube_body", "set_edge_finish"})
             files.update({"create_plate_sketches", "inspect_sketch", "create_sketch", "add_sketch_constraint"})
             files.update({"get_plate_parameters", "create_plate_parameters", "update_plate_parameters"})
             if restricted:
                 assert names.isdisjoint(files)
             else:
                 assert files <= names
+                await check_design(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_exchange(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_parameters(call, Path(env["FC_TEST_RUN"]), phase)
                 if phase == "readback":
@@ -302,6 +385,12 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                 assert "outside" in reason.lower() and "project_roots" in reason
                 # Exercise the addon directly, independently of MCP tool filtering.
                 with ServerProxy(f"http://127.0.0.1:{ADDRESS[1]}", transport=_TimeoutTransport(timeout=5)) as rpc:
+                    try:
+                        await asyncio.to_thread(rpc.part_design, "plate", "CompatTest", {})
+                    except Fault as exc:
+                        assert exc.faultCode == 403 and "RESTRICTED_MODE" in exc.faultString
+                    else:
+                        raise AssertionError("Part Design accepted")
                     try:
                         await asyncio.to_thread(rpc.sketch_operation, "plate", "CompatTest", {})
                     except Fault as exc:

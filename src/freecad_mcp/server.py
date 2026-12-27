@@ -73,6 +73,7 @@ FemTimeout = Annotated[int, Field(strict=True, gt=0, le=2**31 - 1)]
 state = ServerState()
 
 RESTRICTED_TOOLS = frozenset({
+    "create_part_design_plate", "inspect_body", "create_cube_body", "set_edge_finish",
     "create_plate_sketches", "create_sketch", "add_sketch_constraint", "inspect_sketch",
     "create_plate_parameters", "get_plate_parameters", "update_plate_parameters",
     "open_document", "save_document_copy", "close_document", "import_step", "export_step", "export_stl",
@@ -814,6 +815,46 @@ def get_objects(
         include_screenshot,
         view_name,
     )
+
+
+def _design(operation: str, doc_name: str, **options: Any) -> CallToolResult:
+    try:
+        result = get_freecad_connection().part_design(operation, doc_name, options)
+    except Exception as exc:
+        result = {"success": False, "code": "PART_DESIGN_RPC_FAILED", "mutation_outcome": "partial_or_unknown",
+                  "error": f"{exc}. Check task and document state before retrying."}
+    return CallToolResult(content=json_response(result), structuredContent=result,
+                          isError=not result.get("success", False))
+
+
+@tool
+def create_part_design_plate(ctx: Context, doc_name: str,
+                             values: dict[str, StrictStr | StrictFloat] | None = None) -> CallToolResult:
+    """Create one editable XY plate in an empty document. Default L,W,T,D,E are 100,60,5,6,10 mm.
+    Returns the Body tree, Tip, hole checks and properties. Edit with update_plate_parameters.
+    """
+    return _design("plate", doc_name, values=values or {})
+
+
+@tool
+def inspect_body(ctx: Context, doc_name: str, body: str = "Body") -> CallToolResult:
+    """Read the ordered Part Design features, Tip, volume and centroid. Validate managed plate holes."""
+    return _design("inspect", doc_name, body=body)
+
+
+@tool
+def create_cube_body(ctx: Context, doc_name: str, side_mm: StrictFloat = 20) -> CallToolResult:
+    """Create an independent Part Design body with one additive box. Return its actual name."""
+    return _design("box", doc_name, side_mm=side_mm)
+
+
+@tool
+def set_edge_finish(ctx: Context, doc_name: str, body: str, kind: Literal["Chamfer", "Fillet"],
+                    size_mm: StrictFloat, edge_index: StrictInt = 1) -> CallToolResult:
+    """Add or resize a single additive-box edge finish. Use a one-based edge index.
+    Size is the equal-distance chamfer setback or fillet radius in mm.
+    """
+    return _design("finish", doc_name, body=body, kind=kind, size_mm=size_mm, edge_index=edge_index)
 
 
 def _sketch(operation: str, doc_name: str, **options: Any) -> CallToolResult:

@@ -258,41 +258,53 @@ class FreeCADConnection:
     def get_objects(self, doc_name: str) -> list[dict[str, Any]]:
         return self._call("get_objects", doc_name)
 
+    def part_design(self, operation: str, doc_name: str, options: dict[str, Any]) -> dict[str, Any]:
+        try:
+            status = self.get_rpc_status()
+            protocol = status.get("protocol_version") if isinstance(status, dict) else None
+            if type(protocol) is int and protocol == 13:
+                return self._call("part_design", operation, doc_name, options)
+        except xmlrpc.client.Fault as exc:
+            if not is_missing_method_fault(exc):
+                raise
+        return {"success": False, "mutation_outcome": "not_started", "code": "UNSUPPORTED_PART_DESIGN",
+                "error": "Part Design operations require RPC protocol 13."}
+
     def sketch_operation(self, operation: str, doc_name: str, options: dict[str, Any]) -> dict[str, Any]:
         try:
             status = self.get_rpc_status()
             protocol = status.get("protocol_version") if isinstance(status, dict) else None
-            if type(protocol) is int and protocol == 12:
+            if type(protocol) is int and protocol in (12, 13):
                 return self._call("sketch_operation", operation, doc_name, options)
         except xmlrpc.client.Fault as exc:
             if not is_missing_method_fault(exc):
                 raise
         return {"success": False, "mutation_outcome": "not_started", "code": "UNSUPPORTED_SKETCH",
-                "error": "Sketch operations require RPC protocol 12."}
+                "error": "Sketch operations require RPC protocol 12 or 13."}
 
     def plate_parameters(self, operation: str, doc_name: str, values: dict[str, Any]) -> dict[str, Any]:
         try:
             status = self.get_rpc_status()
             protocol = status.get("protocol_version") if isinstance(status, dict) else None
-            if type(protocol) is int and protocol in (11, 12):
+            if type(protocol) is int and protocol in (11, 12, 13):
                 return self._call("plate_parameters", operation, doc_name, values)
         except xmlrpc.client.Fault as exc:
             if not is_missing_method_fault(exc):
                 raise
         return {"success": False, "mutation_outcome": "not_started", "code": "UNSUPPORTED_PARAMETERS",
-                "error": "Plate parameters require RPC protocol 11 or 12."}
+                "error": "Plate parameters require RPC protocol 11 through 13."}
 
     def exchange_file(self, operation: str, options: dict[str, Any]) -> dict[str, Any]:
         try:
             status = self.get_rpc_status()
             protocol = status.get("protocol_version") if isinstance(status, dict) else None
-            if type(protocol) is int and protocol in (10, 11, 12):
+            if type(protocol) is int and protocol in (10, 11, 12, 13):
                 return self._call("exchange_file", operation, options)
         except xmlrpc.client.Fault as exc:
             if not is_missing_method_fault(exc):
                 raise
         return {"success": False, "mutation_outcome": "not_started", "code": "UNSUPPORTED_EXCHANGE",
-                "error": "File exchange requires RPC protocol 10, 11 or 12."}
+                "error": "File exchange requires RPC protocol 10 through 13."}
 
     def measure_geometry(self, operation: str, doc_name: str, obj_name: str,
                          frame: str = "world", other: str | None = None,

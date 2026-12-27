@@ -84,12 +84,16 @@ def native(formula: str, prefix: str = "") -> str:
     return " ".join(prefix + "Dim" + item if item in DEFAULTS else item for item in formula.split())
 
 
-def create(doc: Any) -> None:
+def create(doc: Any, design: bool = False) -> None:
     table = doc.addObject("App::VarSet", TABLE)
     for key, description in DESCRIPTIONS.items():
         table.addProperty("App::PropertyLength", "Dim" + key, "Plate", description + " (mm, > 0)")
     table.addProperty("App::PropertyLength", "HoleRadius", "Plate", "Derived hole radius")
     table.setExpression("HoleRadius", "DimD / 2")
+    if design:
+        table.addProperty("App::PropertyString", "PlateBody", "Plate", "Part Design body name")
+        table.PlateBody = "Body"
+        return
     for name, bindings in BINDINGS.items():
         obj = doc.addObject("Part::Box" if name == BASE else "Part::Vertex", name)
         for prop, formula in bindings.items():
@@ -119,6 +123,13 @@ def snapshot(doc: Any) -> dict[str, Any]:
             raise FieldError(key, "Stale value.")
     if not math.isclose(table.HoleRadius.Value, actual["D"] / 2):
         raise FieldError("D", "Stale radius.")
+    schema = {k: {"type": "length", "unit": "mm", "exclusive_min": 0, "description": desc}
+              for k, desc in DESCRIPTIONS.items()}
+    result = {"values_mm": actual, "expressions": formulas, "radius_mm": table.HoleRadius.Value,
+              "schema": schema, "constraints": RULES}
+    if "PlateBody" in table.PropertiesList:
+        from rpc_server.design import inspect_plate
+        return dict(result, **inspect_plate(doc, actual))
     centers = []
     bindings = {}
     for name, fields in BINDINGS.items():
@@ -148,10 +159,7 @@ def snapshot(doc: Any) -> dict[str, Any]:
     for name in (TABLE, *BINDINGS):
         if {"Touched", "Invalid"} & set(doc.getObject(name).State):
             raise FieldError(name, "Recompute or repair the object first.")
-    schema = {k: {"type": "length", "unit": "mm", "exclusive_min": 0, "description": desc}
-              for k, desc in DESCRIPTIONS.items()}
-    return {"values_mm": actual, "expressions": formulas, "bindings": bindings,
-            "centers_mm": centers, "radius_mm": table.HoleRadius.Value, "schema": schema, "constraints": RULES}
+    return dict(result, bindings=bindings, centers_mm=centers)
 
 
 def recompute(doc: Any) -> None:
@@ -219,10 +227,22 @@ def parameters(doc: Any, operation: str, changes: dict[str, Any]) -> dict[str, A
             if doc.HasPendingTransaction:
                 doc.abortTransaction()
             doc.recompute()
-            if not doc.HasPendingTransaction and (not doc.Objects if before is None else snapshot(doc) == before):
+            from rpc_server.sketches import restored
+            if not doc.HasPendingTransaction and (not doc.Objects if before is None else restored(before, snapshot(doc))):
                 result["mutation_outcome"] = "rolled_back"
             raise
         changed = [TABLE]
+        if "body" in after:
+            delta = {k for k in values if before["values_mm"][k] != values[k]}
+            if delta.intersection("LW"):
+                changed.append("BaseSketch")
+            if delta.intersection("LWT"):
+                changed.append("Pad")
+            if delta.intersection("LWDE"):
+                changed.append("HoleSketch")
+            if delta:
+                changed.extend(["Pocket", "Body"])
+            return dict(result, success=True, mutation_outcome="committed", changed_objects=changed, **after)
         if not before or any(before["values_mm"][k] != values[k] for k in "LWT"):
             changed.append(BASE)
         for i, center in enumerate(after["centers_mm"], 1):

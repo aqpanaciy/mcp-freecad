@@ -76,6 +76,9 @@ def read_step(path: Path) -> Any:
 
 def write_checked(doc: Any, operation: str, options: dict[str, Any], temp: Path) -> dict[str, Any]:
     if operation == "save_document_copy":
+        from rpc_server import parameters
+        if any(obj.Name == parameters.TABLE and hasattr(obj, "PlateBody") for obj in doc.Objects):
+            parameters.snapshot(doc)
         doc.saveCopy(str(temp))
         expected = check_archive(temp)
         for obj in doc.Objects:
@@ -83,6 +86,8 @@ def write_checked(doc: Any, operation: str, options: dict[str, Any], temp: Path)
                     and obj.Name not in expected):
                 raise ValueError(f"Missing shape in saved copy: {obj.Name}")
         return {}
+    from rpc_server.design import check_export
+    check_export(doc, options["obj_name"])
     shape = _shape(doc, options["obj_name"], "world")
     props = _properties(shape, None)
     if props["solid_count"] != 1:

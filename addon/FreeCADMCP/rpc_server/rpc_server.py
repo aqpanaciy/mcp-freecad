@@ -669,6 +669,22 @@ class FreeCADRPC:
             raise ValueError(f"Object '{obj_name}' not found in document '{doc_name}'.")
         return serialize_object(obj)
 
+    def part_design(self, operation: str, doc_name: str, options: dict[str, Any]) -> dict[str, Any]:
+        self._require_method("part_design")
+        from rpc_server.design import design
+
+        def apply() -> dict[str, Any]:
+            docs = FreeCAD.listDocuments()
+            if doc_name not in docs:
+                return {"success": False, "code": "DOCUMENT_NOT_FOUND", "error": doc_name,
+                        "mutation_outcome": "not_started"}
+            if any(FreeCADGui.getDocument(name).getInEdit() is not None for name in docs):
+                return {"success": False, "code": "ACTIVE_EDIT", "error": "Finish the active edit first.",
+                        "mutation_outcome": "not_started"}
+            return design(docs[doc_name], operation, options)
+
+        return self._dispatch_gui(apply, operation_name="part_design")
+
     def sketch_operation(self, operation: str, doc_name: str, options: dict[str, Any]) -> dict[str, Any]:
         self._require_method("sketch_operation")
         from rpc_server.sketches import sketches
