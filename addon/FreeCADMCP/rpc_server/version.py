@@ -29,4 +29,5 @@ __version__ = _read_version()
 # Protocol 14 adds a revision-pinned component catalog.
 # Protocol 15 adds native assembly operations.
 # Protocol 16 adds cantilever studies.
-PROTOCOL_VERSION = 16
+# Protocol 17 adds revision-bound TechDraw packages.
+PROTOCOL_VERSION = 17

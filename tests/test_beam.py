@@ -13,7 +13,7 @@ from test_rpc_handlers import rpc_module  # noqa: F401
 OPTIONS = dict(young_mpa=200000, poisson=.3, fixed_face="X_MIN", load="10 N", refinement=2)
 
 
-@pytest.mark.parametrize("protocol", [15, 17, "16", None, True])
+@pytest.mark.parametrize("protocol", [15, 18, "16", None, True])
 def test_beam_protocol(protocol: Any) -> None:
     calls = []
     listener = SimpleNamespace(get_rpc_status=lambda: {"protocol_version": protocol},

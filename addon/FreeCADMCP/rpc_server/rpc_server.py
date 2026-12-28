@@ -671,6 +671,14 @@ class FreeCADRPC:
             raise ValueError(f"Object '{obj_name}' not found in document '{doc_name}'.")
         return serialize_object(obj)
 
+    def drawing_package(self, action: str, options: dict[str, Any]) -> dict[str, Any]:
+        self._require_method("drawing_package")
+        from rpc_server.drawings import drawing
+        return self._dispatch_gui(
+            lambda: drawing(FreeCAD, FreeCADGui, self._policy.roots, action, options),
+            operation_name="drawing_package",
+        )
+
     def beam_study(self, action: str, options: dict[str, Any]) -> dict[str, Any]:
         self._require_method("beam_study")
         return self._dispatch_gui(

@@ -73,6 +73,7 @@ FemTimeout = Annotated[int, Field(strict=True, gt=0, le=2**31 - 1)]
 state = ServerState()
 
 RESTRICTED_TOOLS = frozenset({
+    "export_drawing_package", "verify_drawing_package",
     "start_beam_study", "inspect_beam_study", "cancel_beam_study",
     "create_assembly", "inspect_assembly", "solve_assembly", "set_assembly_joint", "replace_assembly_component",
     "search_components", "insert_component", "audit_component_links",
@@ -819,6 +820,36 @@ def get_objects(
         include_screenshot,
         view_name,
     )
+
+
+def _drawing(action: str, doc_name: str, revision: str, directory: str) -> CallToolResult:
+    try:
+        result = get_freecad_connection().drawing_package(
+            action, dict(doc_name=doc_name, revision=revision, directory=directory))
+    except Exception as exc:
+        result = dict(success=False, code="DRAWING_RPC_FAILED", mutation_outcome="partial_or_unknown",
+                      error=f"{exc}. Check listener and output before retrying.")
+    return CallToolResult(content=json_response(result), structuredContent=result,
+                          isError=not result.get("success", False))
+
+
+@tool
+def export_drawing_package(ctx: Context, doc_name: str, revision: Literal["P1", "P2", "A1"],
+                           directory: str) -> CallToolResult:
+    """Publish a TechDraw snapshot, PDF and profile DXF (plate) or numbered BOM (assembly).
+    Requires the matching FC plate or shaft model. Supply an existing absolute project directory.
+    Returns a new subdirectory and hashes. Re-export after changes. Never edit the original model.
+    """
+    return _drawing("export", doc_name, revision, directory)
+
+
+@tool
+def verify_drawing_package(ctx: Context, doc_name: str, revision: Literal["P1", "P2", "A1"],
+                           directory: str) -> CallToolResult:
+    """Compare an exported directory with the current source model, attachment and manifest hashes.
+    Detects stale revisions and changed files. Does not authenticate the manifest or assess PDF layout.
+    """
+    return _drawing("verify", doc_name, revision, directory)
 
 
 def _beam(action: str, **options: Any) -> CallToolResult:

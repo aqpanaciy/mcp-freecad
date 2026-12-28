@@ -50,6 +50,25 @@ def compare_measurements(expected: Any, actual: Any, path: str = "") -> None:
         assert actual == expected, path
 
 
+async def check_drawing(call: Any, root: Path, doc: str, rev: str) -> dict:
+    opts = dict(doc_name=doc, revision=rev)
+    bad = await call("export_drawing_package", directory=str(root.parent), error=True, **opts)
+    assert json.loads(bad)["mutation_outcome"] == "not_started"
+    result = json.loads(await call("export_drawing_package", directory=str(root), **opts))
+    path = Path(result["directory"])
+    assert result["mutation_outcome"] == "published" and path.parent == root
+    checked = await call("verify_drawing_package", directory=str(path), **opts)
+    assert json.loads(checked)["sha256"] == result["sha256"]
+    if rev == "A1":
+        changed = shutil.copytree(path, root/"tampered")
+        rows = json.loads((changed/"bom.json").read_bytes())
+        rows[0]["revision"] = "2"
+        (changed/"bom.json").write_text(json.dumps(rows))
+        bad = await call("verify_drawing_package", directory=str(changed), error=True, **opts)
+        assert json.loads(bad)["code"] == "DRAWING_ERROR"
+    return result
+
+
 async def check_beam(call: Any, folder: Path) -> None:
     root = folder / "allowed" / "B1"
     root.mkdir()
@@ -127,6 +146,8 @@ async def check_assembly(call: Any, folder: Path, phase: str) -> None:
         result = await invoke("create_assembly", doc_name=doc, shaft=names[0],
                               offsets_mm=dict(zip(names[1:], [5, 3, 35])))
         assert result["solver"]["return_code"] == 0 and result["interference_free"]
+        drawing = await check_drawing(call, root, doc, "A1")
+        assert drawing["model"]["bom"] == [dict(row, position=i) for i, row in enumerate(result["bom"], 1)]
         await call("save_document_copy", doc_name=doc, path=str(saved))
     else:
         doc = (await invoke("open_document", path=str(saved)))["document_name"]
@@ -239,12 +260,17 @@ async def check_design(call: Any, folder: Path, phase: str) -> None:
         assert bad["mutation_outcome"] == "not_started"
         await invoke("create_part_design_plate", doc_name=doc)
         await check(doc, 100, 60, 5, 6)
+        p1_sheet = await check_drawing(call, root, doc, "P1")
         await call("save_document_copy", doc_name=doc, path=str(root / "DesignP1.FCStd"))
         await call("export_step", doc_name=doc, obj_name="Body", path=str(root / "Body.step"))
         await call("export_step", doc_name=doc, obj_name="Pad", path=str(root / "Pad.step"), error=True)
         assert not (root / "Pad.step").exists()
         await invoke("update_plate_parameters", doc_name=doc, values=dict(L=120, W=70, T=8, D=8))
         await check(doc, 120, 70, 8, 8)
+        stale = await call("verify_drawing_package", doc_name=doc, revision="P1",
+                           directory=p1_sheet["directory"], error=True)
+        assert json.loads(stale)["code"] == "DRAWING_ERROR"
+        await check_drawing(call, root, doc, "P2")
         await call("save_document_copy", doc_name=doc, path=str(root / "DesignP2.FCStd"))
         await call("export_step", doc_name=doc, obj_name="Body", path=str(root / "BodyP2.step"))
         await invoke("update_plate_parameters", doc_name=doc, values=dict(L=100, W=60, T=5, D=6))
@@ -493,7 +519,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                 text = "\n".join(getattr(c, "text", "") for c in reply.content)
                 print(tool, text, flush=True)
                 assert bool(reply.model_dump(by_alias=True)["isError"]) == error, text
-                if tool.endswith("_beam_study") or "sketch" in tool or tool.endswith("_plate_parameters") or tool in {
+                if tool.endswith(("_beam_study", "_drawing_package")) or "sketch" in tool or tool.endswith("_plate_parameters") or tool in {
                     "get_mass_properties", "inspect_shape", "measure_distance", "create_part_design_plate",
                     "create_assembly", "inspect_assembly", "solve_assembly", "set_assembly_joint",
                     "replace_assembly_component", "search_components", "insert_component", "audit_component_links",
@@ -514,6 +540,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
             assert {"get_mass_properties", "inspect_shape", "measure_distance"} <= names
             files = {"validate_geometry", "open_document", "close_document", "save_document_copy",
                      "import_step", "export_step", "export_stl"}
+            files.update({"export_drawing_package", "verify_drawing_package"})
             files.update({"start_beam_study", "inspect_beam_study", "cancel_beam_study"})
             files.update({"create_assembly", "inspect_assembly", "solve_assembly",
                           "set_assembly_joint", "replace_assembly_component"})

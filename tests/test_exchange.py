@@ -12,7 +12,7 @@ from test_rpc_concurrency import running_server
 from test_rpc_handlers import rpc_module  # noqa: F401
 
 
-@pytest.mark.parametrize("protocol", [9, 17, None, "10", True])
+@pytest.mark.parametrize("protocol", [9, 18, None, "10", True])
 def test_exchange_refuses_mismatch(protocol: Any) -> None:
     calls = []
     listener = SimpleNamespace(get_rpc_status=lambda: {"protocol_version": protocol},

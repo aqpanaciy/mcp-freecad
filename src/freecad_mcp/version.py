@@ -20,7 +20,8 @@ from typing import Any
 # Protocol 14 adds a revision-pinned component catalog.
 # Protocol 15 adds native assembly operations.
 # Protocol 16 adds cantilever studies.
-PROTOCOL_VERSION = 16
+# Protocol 17 adds revision-bound TechDraw packages.
+PROTOCOL_VERSION = 17
 
 try:
     __version__ = version("freecad-mcp")
