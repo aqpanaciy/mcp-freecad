@@ -1,87 +1,232 @@
 # FreeCAD MCP
 
-<!-- mcp-name: io.github.neka-nat/freecad-mcp -->
+[![Tests](https://github.com/aqpanaciy/mcp-freecad/actions/workflows/test.yml/badge.svg?branch=aqpanaciy)](https://github.com/aqpanaciy/mcp-freecad/actions/workflows/test.yml)
+[Roadmap](ROADMAP.md) · [Quick start](#quick-start) · [Tool index](#tool-index) · [Engineering examples](#engineering-examples)
 
-<p align="left">
- <a href="https://www.star-history.com/neka-nat/freecad-mcp">
-  <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/badge?repo=neka-nat/freecad-mcp&type=trending&theme=dark" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/badge?repo=neka-nat/freecad-mcp&type=trending" />
-   <img alt="GitHub Trending Repository of the Day" src="https://api.star-history.com/badge?repo=neka-nat/freecad-mcp&type=trending" />
-  </picture>
- </a>
-</p>
+Use Codex, Claude Desktop or another Model Context Protocol (MCP) client to
+inspect a FreeCAD document, build an editable part, check its geometry and
+export files for review. The FreeCAD addon handles CAD operations inside the
+application. A separate Python server exposes them to the MCP client.
 
-[![MseeP.ai Security Assessment Badge](https://mseep.net/pr/neka-nat-freecad-mcp-badge.png)](https://mseep.ai/app/neka-nat-freecad-mcp)
+This is the [aqpanaciy fork](https://github.com/aqpanaciy/mcp-freecad) of
+[neka-nat/freecad-mcp](https://github.com/neka-nat/freecad-mcp). The default
+branch, `aqpanaciy`, includes engineering milestones FC-01 through FC-12.
+**Install both components from the same checkout.** The package still reports
+`0.1.35`, which it shares with upstream. A plain `uvx freecad-mcp` can fetch a
+different build. The fork's standalone 1.0 release is [planned](ROADMAP.md).
 
-Control FreeCAD from Claude Desktop and other MCP clients. Create and edit models,
-run Python scripts, inspect documents, and run FEM analyses.
+| Current scope | Verified configuration |
+| --- | --- |
+| MCP interface | 57 tools in trusted mode, 13 in restricted mode, RPC protocol 17 |
+| FreeCAD | Windows GUI and native checks on 26.3 and 1.1.4 |
+| External server | Python 3.12+, CI on 3.12 and 3.13, MCP SDK 1.x and 2.x |
+| End-to-end examples | Two plate revisions, a shaft assembly and a separate CalculiX beam study |
 
-## Demo
+## What you can do
 
-Design a flange:
-
-![Designing a flange in FreeCAD](./assets/freecad_mcp4.gif)
-
-See [more demos and examples](docs/examples.md) for a toy car, modelling from a
-2D drawing, and agent integrations.
+| Milestone | Capability | Scope |
+| --- | --- | --- |
+| [FC-01](https://github.com/aqpanaciy/mcp-freecad/issues/1) | Check the addon, RPC compatibility and GUI readiness | Test with isolated FreeCAD profiles and inspect task state after a timeout |
+| [FC-02](https://github.com/aqpanaciy/mcp-freecad/issues/2) | Inspect solids and measure distances, area, volume, centroid and mass | Specify the coordinate frame and material density where applicable |
+| [FC-03](https://github.com/aqpanaciy/mcp-freecad/issues/3) | Open and close documents, save copies, import STEP and export STEP or STL | Use configured project directories for file exchange |
+| [FC-04](https://github.com/aqpanaciy/mcp-freecad/issues/4) | Edit linked dimensions with units and expressions in one transaction | Plate length, width, thickness, hole diameter and edge offset |
+| [FC-05](https://github.com/aqpanaciy/mcp-freecad/issues/5) | Create sketches, add constraints and inspect profiles | Lines, circles, construction geometry and dedicated plate sketches |
+| [FC-06](https://github.com/aqpanaciy/mcp-freecad/issues/6) | Build and inspect editable Part Design bodies and apply a chamfer or fillet to a box edge | Plate and cube workflows |
+| [FC-07](https://github.com/aqpanaciy/mcp-freecad/issues/7) | Reopen exported files in an independent FreeCADCmd process | Check plate geometry in FCStd and STEP, plus tree and rebuild behavior in FCStd |
+| [FC-08](https://github.com/aqpanaciy/mcp-freecad/issues/8) | Search a local catalog, insert revision-pinned components and audit links | Match by SKU, revision and SHA-256 |
+| [FC-09](https://github.com/aqpanaciy/mcp-freecad/issues/9) | Solve a native assembly, adjust joints, replace parts and inspect the bill of materials (BOM) | Coaxial shaft and rings, contact, clearance and interference checks |
+| [FC-10](https://github.com/aqpanaciy/mcp-freecad/issues/10) | Start, poll or cancel a CalculiX study and detect stale results | Cantilever benchmark with mesh refinement, reaction and load scaling checks |
+| [FC-11](https://github.com/aqpanaciy/mcp-freecad/issues/11) | Export and verify TechDraw sheets, PDF, SVG, plate DXF and assembly BOM | Fixed P1, P2 and A1 templates. Re-export after a change |
+| [FC-12](https://github.com/aqpanaciy/mcp-freecad/issues/12) | Run structured jobs over MCP and verify a portable delivery | Revision links, file hashes, call history and checkpoints for supported recovery cases |
 
 ## Quick start
 
-You need FreeCAD and [uv / uvx](https://docs.astral.sh/uv/guides/tools/).
-FreeCAD MCP has two components: an addon running inside FreeCAD and an MCP server
-launched by your client.
+### 1. Get the matching server and addon
 
-### 1. Install and start the FreeCAD addon
+Install FreeCAD and [uv](https://docs.astral.sh/uv/). Run these commands in a
+terminal outside FreeCAD. The addon uses FreeCAD's bundled Python.
 
-```bash
-git clone https://github.com/neka-nat/freecad-mcp.git
-cd freecad-mcp
+```sh
+git clone --branch aqpanaciy https://github.com/aqpanaciy/mcp-freecad.git
+cd mcp-freecad
+uv sync --locked --python 3.12
+uv run --locked freecad-mcp --version
 ```
 
-Copy `addon/FreeCADMCP` into your [FreeCAD addon directory](docs/installation.md#addon-directory),
-then restart FreeCAD. Select the **MCP Addon** workbench and click
-**Start RPC Server** in the **FreeCAD MCP** toolbar.
+Copy [addon/FreeCADMCP](addon/FreeCADMCP) into the active FreeCAD profile's
+`Mod` directory. Check that `Mod/FreeCADMCP/InitGui.py` exists and that the
+profile contains only one copy of the addon. On Windows, FreeCAD 26.3 typically
+uses `%APPDATA%\FreeCAD\v26-3\Mod`. To find the actual path, run this in the
+FreeCAD Python console.
 
-See the [installation guide](docs/installation.md) for platform-specific commands
-and screenshots.
+```python
+import os
+print(os.path.join(FreeCAD.getUserAppDataDir(), "Mod"))
+```
 
-### 2. Connect Claude Desktop
+### 2. Configure local access
 
-Add the following entry to `claude_desktop_config.json`:
+Trusted mode is the default. It includes Python execution with the permissions
+of the host process. Only connect clients you trust. Project roots constrain
+supported file operations and do not sandbox Python. For a smaller tool set,
+enable [restricted mode](docs/restricted-mode.md) on both sides.
+
+1. For the file examples, create a dedicated project directory. With RPC
+   stopped, merge the following entry into `freecad_mcp_settings.json` in
+   FreeCAD's user application data directory, one level above `Mod`. Replace
+   the sample path with an existing absolute directory. Preserve other settings.
+
+   ```json
+   {"project_roots": ["C:/CAD/work"]}
+   ```
+
+2. Restart FreeCAD, select the **MCP Addon** workbench and keep remote access
+   disabled. Use **FreeCAD MCP → Set Auth Token** to configure a shared token.
+   Supply the same value to the server through `FREECAD_MCP_TOKEN` in its
+   launch environment. Keep secrets out of the repository.
+3. Click **Start RPC Server**. Optionally select **Auto-Start Server** for
+   future launches. Keep FreeCAD open for GUI operations.
+
+### 3. Connect an MCP client
+
+Use the absolute path to this checkout and the path to your FreeCADCmd
+executable. The examples below use Windows paths. The MCP client must be able
+to find `uv`. Use its absolute path if needed.
+
+**Codex** — add this table to `~/.codex/config.toml`. Make the token available
+in the environment that launches Codex.
+
+```toml
+[mcp_servers.freecad-mcp]
+command = "uv"
+args = ["--directory", "C:/src/mcp-freecad", "run", "--locked", "freecad-mcp", "--host", "127.0.0.1", "--freecadcmd", "C:/FreeCAD/bin/FreeCADCmd.exe"]
+env_vars = ["FREECAD_MCP_TOKEN"]
+```
+
+**Claude Desktop** — merge this server into `claude_desktop_config.json`.
+Ensure the server receives the token through its environment.
 
 ```json
 {
   "mcpServers": {
-    "freecad": {
-      "command": "uvx",
-      "args": ["freecad-mcp"]
+    "freecad-mcp": {
+      "command": "uv",
+      "args": ["--directory", "C:/src/mcp-freecad", "run", "--locked", "freecad-mcp", "--host", "127.0.0.1", "--freecadcmd", "C:/FreeCAD/bin/FreeCADCmd.exe"]
     }
   }
 }
 ```
 
-Restart Claude Desktop to load the configuration, keep FreeCAD open with its RPC
-server running, and ask Claude to create a model. Connections use `localhost` by
-default.
+Restart the client and try this read-only request.
 
-## Documentation
+> Call `get_rpc_status` and `list_documents`. Report the protocol version,
+> GUI readiness, access mode and project roots. Leave the documents unchanged.
 
-| Guide | Contents |
+Expect `protocol_version` 17, `version_check` equal to `ok` and
+`gui_dispatch.ready` equal to `true`. An empty document list is valid.
+If the tools appear but calls fail, check the listener on `127.0.0.1:9875`,
+the token and the active FreeCAD profile. After an update, restart both
+components and check the protocol again.
+
+## Engineering examples
+
+### Build a part interactively
+
+> Create a new document and use `create_part_design_plate` for a 100 × 60 × 5 mm
+> plate. Add four Ø6 mm through holes with centers 10 mm from the adjacent
+> edges as part of the plate operation. Inspect the Body and report its volume
+> and mass at 7,850 kg/m³. Use typed tools only. Leave the document unsaved.
+
+The reference result is a single solid with a volume of about **29,434.51 mm³**
+and a mass of **231.06 g**. The plate tools accept other valid dimensions.
+The packaged delivery client and drawing templates have a narrower scope.
+
+### Reproduce a structured job
+
+FC-12 is a Python client of the existing MCP tools. It accepts structured JSON.
+An agent or a person must supply the dimensions and resolve missing information
+before running the job. A free-text description alone is insufficient.
+
+Save the following as `P1.json` in your working directory.
+
+```json
+{"revision": "P1", "spec_mm": {"L": 100, "W": 60, "T": 5, "D": 6, "E": 10}}
+```
+
+With a trusted local listener running, use a fresh, existing directory under
+a configured project root. Run from the checkout with `FREECAD_MCP_TOKEN` set
+in this terminal if authentication is enabled.
+
+```sh
+uv run --locked python -m freecad_mcp.delivery P1.json "C:/CAD/work/job-01" --freecadcmd "C:/FreeCAD/bin/FreeCADCmd.exe"
+uv run --locked python -m freecad_mcp.handoff "C:/CAD/work/job-01" P1
+```
+
+| Job | Inputs and outputs |
 | --- | --- |
-| [Installation](docs/installation.md) | Addon directories, setup screenshots, running from source |
-| [Configuration](docs/configuration.md) | Auto-start, text feedback, remote connections, HTTP transport |
-| [Restricted mode](docs/restricted-mode.md) | Opt-in typed CAD operations, document scope, and disabled Python tools |
-| [Docker](docs/docker.md) | Running the MCP server in a container, client setup, networking |
-| [Tools](docs/tools.md) | Available tools, screenshots, FEM analysis |
-| [Code execution](docs/execution.md) | GUI execution, background jobs, headless scripts, timeout troubleshooting |
-| [Demos and examples](docs/examples.md) | Design demos, FEM example, ADK and LangChain integrations |
-| [Agent skill](skills/freecad-mcp/SKILL.md) | Modelling, verification, saving and error recovery |
+| P1 | The JSON above. Outputs include editable FCStd, STEP, STL, a drawing package, geometry reports and a manifest |
+| P2 | Use `"revision": "P2"` with L=120, W=70, T=8, D=8 and E=10 mm in the same job directory. Updates a copy of P1 and records its parent hash |
+| A1 | Use `{"revision":"A1"}` and `--catalog` pointing to the [revision 1 sample catalog](scripts/build_component_catalog.py). Expect a shaft, a bushing and two washers across three BOM rows |
+| B1 | Use `{"revision":"B1"}` with bundled CalculiX. Tests a separate 200 × 10 × 10 mm cantilever at 10 N and 20 N. It makes no strength claim for the plate or assembly |
 
-## Contributors
+Each published revision contains `request.json`, `calls.json` and `release.json`.
+After a lost reply, inspect the task and document before retrying. The client
+allows up to three `--resume` attempts at supported checkpoints and stops on
+an unconfirmed mutation. Keep the hidden work directory for recovery.
 
-<a href="https://github.com/neka-nat/freecad-mcp/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=neka-nat/freecad-mcp" />
-</a>
+To verify a transferred set offline, copy [handoff.py](src/freecad_mcp/handoff.py)
+beside the revision directories and run `python handoff.py . P1 P2 A1 B1`
+with Python 3.12+. Include only delivered jobs and keep P1 with P2. The checker
+verifies the file inventory, hashes, reports and selected numerical results.
+It does not rerun FreeCAD or CalculiX. Verify the archive digest separately
+if the source of the package is uncertain.
 
-Made with [contrib.rocks](https://contrib.rocks).
+## Tool index
+
+The trusted server registers these 57 tools. Check argument schemas in your
+MCP client or see the [server source](src/freecad_mcp/server.py).
+
+| Task | Tools |
+| --- | --- |
+| Connection and tasks | `get_rpc_status`, `get_task_status`, `get_async_status` |
+| Documents | `list_documents`, `create_document`, `open_document`, `reload_document`, `save_document_copy`, `close_document` |
+| Objects and views | `get_objects`, `get_object`, `create_object`, `edit_object`, `delete_object`, `get_view` |
+| Measurement | `inspect_shape`, `measure_distance`, `get_mass_properties` |
+| Exchange and validation | `import_step`, `export_step`, `export_stl`, `validate_geometry` |
+| Plate parameters | `create_plate_parameters`, `get_plate_parameters`, `update_plate_parameters` |
+| Sketcher | `create_sketch`, `create_plate_sketches`, `add_sketch_constraint`, `inspect_sketch` |
+| Part Design | `create_part_design_plate`, `create_cube_body`, `inspect_body`, `set_edge_finish` |
+| Parts and catalogs | `get_parts_list`, `insert_part_from_library`, `search_components`, `insert_component`, `audit_component_links` |
+| Assembly | `create_assembly`, `inspect_assembly`, `solve_assembly`, `set_assembly_joint`, `replace_assembly_component` |
+| FEM | `run_fem_analysis`, `start_beam_study`, `inspect_beam_study`, `cancel_beam_study` |
+| Drawings | `export_drawing_package`, `verify_drawing_package` |
+| Spatial review | `get_current_selection_anchor`, `create_spatial_comment`, `list_spatial_comments`, `propose_spatial_comment_resolution`, `delete_spatial_comment` |
+| Python execution | `execute_code`, `execute_code_async`, `execute_code_headless` |
+
+## Documentation and examples
+
+The inherited guides cover the original project. Use the fork checkout and
+launch commands above wherever a guide refers to the upstream repository
+or package.
+
+- [Installation and addon paths](docs/installation.md) · [Configuration and HTTP transport](docs/configuration.md) · [Restricted mode](docs/restricted-mode.md) · [Docker](docs/docker.md)
+- [Core tools](docs/tools.md) · [GUI, background and headless execution](docs/execution.md) · [Agent skill](skills/freecad-mcp/SKILL.md)
+- [Demos and integrations](docs/examples.md) · [FC-12 test harness](scripts/check_delivery.py) · [Delivery client](src/freecad_mcp/delivery.py)
+
+<details>
+<summary>Upstream demo — designing a flange in FreeCAD</summary>
+
+![Designing a flange in FreeCAD](assets/freecad_mcp4.gif)
+
+</details>
+
+## Contributing
+
+See the [roadmap](ROADMAP.md) and [repository guidelines](AGENTS.md).
+Run `uv run --locked pytest -q` for the Python suite. Native tests require
+FreeCADCmd and CalculiX. For changes to CAD workflows, also reproduce the
+affected operations in a clean FreeCAD profile and record the versions used.
+Report problems in [Issues](https://github.com/aqpanaciy/mcp-freecad/issues)
+with a minimal example and any sensitive paths or tokens removed.
+
+[MIT license](LICENSE) · [Upstream contributors](https://github.com/neka-nat/freecad-mcp/graphs/contributors) · [Fork contributors](https://github.com/aqpanaciy/mcp-freecad/graphs/contributors)
