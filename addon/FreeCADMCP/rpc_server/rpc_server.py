@@ -178,6 +178,8 @@ class FreeCADRPC:
     MAX_EXECUTE_CODE_TIMEOUT = 1800
 
     def __init__(self, settings: dict[str, Any] | None = None) -> None:
+        from rpc_server.beam import BeamStudy
+        self._beam = BeamStudy()
         self._policy = AccessPolicy.from_settings(load_settings() if settings is None else settings)
         self._policy_task_ids: set[str] = set()
         self._generation = dispatch_generation()
@@ -668,6 +670,13 @@ class FreeCADRPC:
         if obj is None:
             raise ValueError(f"Object '{obj_name}' not found in document '{doc_name}'.")
         return serialize_object(obj)
+
+    def beam_study(self, action: str, options: dict[str, Any]) -> dict[str, Any]:
+        self._require_method("beam_study")
+        return self._dispatch_gui(
+            lambda: self._beam.operation(FreeCAD, self._policy.roots, action, options),
+            operation_name="beam_study",
+        )
 
     def assembly_operation(self, operation: str, options: dict[str, Any]) -> dict[str, Any]:
         self._require_method("assembly_operation")

@@ -73,6 +73,7 @@ FemTimeout = Annotated[int, Field(strict=True, gt=0, le=2**31 - 1)]
 state = ServerState()
 
 RESTRICTED_TOOLS = frozenset({
+    "start_beam_study", "inspect_beam_study", "cancel_beam_study",
     "create_assembly", "inspect_assembly", "solve_assembly", "set_assembly_joint", "replace_assembly_component",
     "search_components", "insert_component", "audit_component_links",
     "validate_geometry",
@@ -818,6 +819,41 @@ def get_objects(
         include_screenshot,
         view_name,
     )
+
+
+def _beam(action: str, **options: Any) -> CallToolResult:
+    try:
+        result = get_freecad_connection().beam_study(action, options)
+    except Exception as exc:
+        result = dict(success=False, code="BEAM_RPC_FAILED", mutation_outcome="partial_or_unknown",
+                      error=f"{exc}. Check listener and output directory before retrying.")
+    return CallToolResult(content=json_response(result), structuredContent=result,
+                          isError=not result.get("success", False))
+
+
+@tool
+def start_beam_study(ctx: Context, doc_name: str, obj_name: str, output_dir: str, load: StrictStr,
+                     young_mpa: StrictFloat | None = None, poisson: StrictFloat | None = None,
+                     fixed_face: StrictStr | None = None, refinement: StrictInt | None = None) -> CallToolResult:
+    """Start a linear CalculiX benchmark on a top-level Part::Box at identity placement.
+    Supply material (200000 MPa, 0.3 for B1), X_MIN clamp, load like '10 N' distributed
+    along -Z at X_MAX, refinement n=1..6 (20n x n x n C3D8I) and an existing directory
+    under project roots. One current run per listener. Poll inspect_beam_study with run_id.
+    """
+    return _beam("start", doc_name=doc_name, obj_name=obj_name, output_dir=output_dir, load=load,
+                 young_mpa=young_mpa, poisson=poisson, fixed_face=fixed_face, refinement=refinement)
+
+
+@tool
+def inspect_beam_study(ctx: Context, run_id: str) -> CallToolResult:
+    """Poll a run. Only completed, current results include mean tip Z (mm) and support reaction Z (N)."""
+    return _beam("inspect", run_id=run_id)
+
+
+@tool
+def cancel_beam_study(ctx: Context, run_id: str) -> CallToolResult:
+    """Stop an active benchmark. INTERRUPTED confirms cancellation. Poll if still cancelling."""
+    return _beam("cancel", run_id=run_id)
 
 
 def _assembly(operation: str, **options: Any) -> CallToolResult:

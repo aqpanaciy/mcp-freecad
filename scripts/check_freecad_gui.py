@@ -50,6 +50,60 @@ def compare_measurements(expected: Any, actual: Any, path: str = "") -> None:
         assert actual == expected, path
 
 
+async def check_beam(call: Any, folder: Path) -> None:
+    root = folder / "allowed" / "B1"
+    root.mkdir()
+    history = []
+
+    async def invoke(action: str, error: bool = False, **kwargs: Any) -> dict:
+        data = json.loads(await call(action + "_beam_study", error=error, **kwargs))
+        history.append(data)
+        (folder/"beam.json").write_text(json.dumps(history, indent=2))
+        return data
+
+    obj = dict(doc_name="BeamTest", obj_name="Box")
+    await call("create_document", name="BeamTest")
+    await call("create_object", **obj, obj_type="Part::Box",
+               obj_properties=dict(Length=200, Width=10, Height=10))
+    await call("save_document_copy", doc_name="BeamTest", path=str(root/"B1.FCStd"))
+    opts = dict(**obj, output_dir=str(root), young_mpa=200000, poisson=.3,
+                fixed_face="X_MIN", load="10 N", refinement=1)
+    for key, code in [("load", "INVALID_LOAD"), ("young_mpa", "INVALID_MATERIAL"),
+                      ("fixed_face", "INVALID_SUPPORT"), ("refinement", "INVALID_MESH")]:
+        bad = dict(opts)
+        if key == "load":
+            bad[key] = "10"
+        else:
+            del bad[key]
+        assert (await invoke("start", True, **bad))["code"] == code
+    assert not list(root.glob("beam-*"))
+    run = await invoke("start", **dict(opts, refinement=6))
+    stopped = await invoke("cancel", True, run_id=run["run_id"])
+    assert stopped["code"] == "INTERRUPTED" and "mean_tip_z_mm" not in stopped
+    rows = []
+    for n, force in [(1,10), (2,10), (4,10), (4,10), (4,20)]:
+        run = await invoke("start", **dict(opts, refinement=n, load=f"{force} N"))
+        while True:
+            result = await invoke("inspect", run_id=run["run_id"])
+            if result["state"] == "completed":
+                break
+            await asyncio.sleep(.1)
+        assert result["balance_error"] <= .01 and result["mean_tip_z_mm"] < 0
+        rows.append(result)
+    assert rows[0]["elements"] < rows[1]["elements"] < rows[2]["elements"]
+    assert abs(rows[2]["mean_tip_z_mm"] / -.16 - 1) <= .05
+    assert abs(rows[1]["mean_tip_z_mm"] / rows[2]["mean_tip_z_mm"] - 1) <= .02
+    assert rows[2]["input_sha256"] == rows[3]["input_sha256"]
+    assert rows[2]["mean_tip_z_mm"] == rows[3]["mean_tip_z_mm"]
+    assert rows[3]["mesh_sha256"] == rows[4]["mesh_sha256"]
+    assert abs(rows[4]["mean_tip_z_mm"] / rows[3]["mean_tip_z_mm"] / 2 - 1) <= .01
+    assert (await invoke("inspect", True, run_id=rows[3]["run_id"]))["code"] == "UNKNOWN_RUN"
+    await call("edit_object", **obj, obj_properties={"Length": 210}, include_screenshot=False)
+    stale = await invoke("inspect", True, run_id=run["run_id"])
+    assert stale["stale"] and "mean_tip_z_mm" not in stale
+    await call("close_document", doc_name="BeamTest", discard_changes=True)
+
+
 async def check_assembly(call: Any, folder: Path, phase: str) -> None:
     root = folder / "allowed"
     kit = root / "relocated"
@@ -439,7 +493,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                 text = "\n".join(getattr(c, "text", "") for c in reply.content)
                 print(tool, text, flush=True)
                 assert bool(reply.model_dump(by_alias=True)["isError"]) == error, text
-                if "sketch" in tool or tool.endswith("_plate_parameters") or tool in {
+                if tool.endswith("_beam_study") or "sketch" in tool or tool.endswith("_plate_parameters") or tool in {
                     "get_mass_properties", "inspect_shape", "measure_distance", "create_part_design_plate",
                     "create_assembly", "inspect_assembly", "solve_assembly", "set_assembly_joint",
                     "replace_assembly_component", "search_components", "insert_component", "audit_component_links",
@@ -460,6 +514,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
             assert {"get_mass_properties", "inspect_shape", "measure_distance"} <= names
             files = {"validate_geometry", "open_document", "close_document", "save_document_copy",
                      "import_step", "export_step", "export_stl"}
+            files.update({"start_beam_study", "inspect_beam_study", "cancel_beam_study"})
             files.update({"create_assembly", "inspect_assembly", "solve_assembly",
                           "set_assembly_joint", "replace_assembly_component"})
             files.update({"search_components", "insert_component", "audit_component_links"})
@@ -470,6 +525,8 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                 assert names.isdisjoint(files)
             else:
                 assert files <= names
+                if phase == "trusted":
+                    await check_beam(call, Path(env["FC_TEST_RUN"]))
                 await check_catalog(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_assembly(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_design(call, Path(env["FC_TEST_RUN"]), phase)
@@ -509,6 +566,12 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                 assert "outside" in reason.lower() and "project_roots" in reason
                 # Exercise the addon directly, independently of MCP tool filtering.
                 with ServerProxy(f"http://127.0.0.1:{ADDRESS[1]}", transport=_TimeoutTransport(timeout=5)) as rpc:
+                    try:
+                        await asyncio.to_thread(rpc.beam_study, "inspect", {})
+                    except Fault as exc:
+                        assert exc.faultCode == 403 and "RESTRICTED_MODE" in exc.faultString
+                    else:
+                        raise AssertionError("Beam study accepted")
                     try:
                         await asyncio.to_thread(rpc.assembly_operation, "inspect", {})
                     except Fault as exc:

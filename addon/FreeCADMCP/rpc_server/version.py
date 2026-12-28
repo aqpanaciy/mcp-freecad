@@ -28,4 +28,5 @@ __version__ = _read_version()
 # Protocol 13 adds Part Design bodies and edge finishes.
 # Protocol 14 adds a revision-pinned component catalog.
 # Protocol 15 adds native assembly operations.
-PROTOCOL_VERSION = 15
+# Protocol 16 adds cantilever studies.
+PROTOCOL_VERSION = 16
