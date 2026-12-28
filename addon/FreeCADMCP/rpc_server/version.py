@@ -27,4 +27,5 @@ __version__ = _read_version()
 # Protocol 12 adds native Sketcher profiles.
 # Protocol 13 adds Part Design bodies and edge finishes.
 # Protocol 14 adds a revision-pinned component catalog.
-PROTOCOL_VERSION = 14
+# Protocol 15 adds native assembly operations.
+PROTOCOL_VERSION = 15

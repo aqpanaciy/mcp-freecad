@@ -73,6 +73,7 @@ FemTimeout = Annotated[int, Field(strict=True, gt=0, le=2**31 - 1)]
 state = ServerState()
 
 RESTRICTED_TOOLS = frozenset({
+    "create_assembly", "inspect_assembly", "solve_assembly", "set_assembly_joint", "replace_assembly_component",
     "search_components", "insert_component", "audit_component_links",
     "validate_geometry",
     "create_part_design_plate", "inspect_body", "create_cube_body", "set_edge_finish",
@@ -817,6 +818,57 @@ def get_objects(
         include_screenshot,
         view_name,
     )
+
+
+def _assembly(operation: str, **options: Any) -> CallToolResult:
+    try:
+        result = get_freecad_connection().assembly_operation(operation, options)
+    except Exception as exc:
+        result = dict(success=False, code="ASSEMBLY_RPC_FAILED", mutation_outcome="partial_or_unknown",
+                      error=f"{exc}. Check task and document state before retrying.")
+    return CallToolResult(content=json_response(result), structuredContent=result,
+                          isError=not result.get("success", False))
+
+
+@tool
+def create_assembly(ctx: Context, doc_name: str, shaft: str, offsets_mm: dict[str, StrictFloat]) -> CallToolResult:
+    """Group FC-08 solids into a native Assembly. Ground the shaft at the origin along +Z.
+    Map every other internal object name to its axial offset from the shaft base in mm.
+    Each ring gets one revolute joint. Check interference_free separately from operation success.
+    """
+    return _assembly("create", doc_name=doc_name, shaft=shaft, offsets_mm=offsets_mm)
+
+
+@tool
+def inspect_assembly(ctx: Context, doc_name: str) -> CallToolResult:
+    """Read managed instances, joints, degrees of freedom, world-space pairs and BOM (JSON and CSV).
+    Read-only: solver.return_code is null. Check interference_free and joint enablement.
+    """
+    return _assembly("inspect", doc_name=doc_name)
+
+
+@tool
+def solve_assembly(ctx: Context, doc_name: str) -> CallToolResult:
+    """Solve native shaft assembly joints, recompute and check all solid pairs. May move components."""
+    return _assembly("solve", doc_name=doc_name)
+
+
+@tool
+def set_assembly_joint(ctx: Context, doc_name: str, component: str, enabled: bool,
+                       offset_mm: StrictFloat | None = None, radial_mm: StrictFloat = 0) -> CallToolResult:
+    """Edit a ring's revolute mate by internal component name. Default offset keeps its axial datum.
+    When disabled, position the ring at radial_mm along local X. Re-enable with zero radial offset.
+    """
+    return _assembly("joint", doc_name=doc_name, component=component, enabled=enabled,
+                     offset_mm=offset_mm, radial_mm=radial_mm)
+
+
+@tool
+def replace_assembly_component(ctx: Context, doc_name: str, component: str, catalog_dir: str,
+                               sku: str, revision: str, sha256: str) -> CallToolResult:
+    """Replace one named instance with a compatible pinned FC-08 catalog solid. Preserve ID and mates."""
+    return _assembly("replace", doc_name=doc_name, component=component, catalog_dir=catalog_dir,
+                     sku=sku, revision=revision, sha256=sha256)
 
 
 def _catalog(operation: str, **options: Any) -> CallToolResult:

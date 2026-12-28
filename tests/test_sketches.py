@@ -10,7 +10,7 @@ from test_rpc_concurrency import running_server
 from test_rpc_handlers import rpc_module  # noqa: F401
 
 
-@pytest.mark.parametrize("protocol", [11, 15, "12", None, True])
+@pytest.mark.parametrize("protocol", [11, 16, "12", None, True])
 def test_require_sketch_protocol(protocol: Any) -> None:
     calls = []
     listener = SimpleNamespace(get_rpc_status=lambda: {"protocol_version": protocol},
@@ -20,7 +20,7 @@ def test_require_sketch_protocol(protocol: Any) -> None:
     assert result["mutation_outcome"] == "not_started" and not calls
 
 
-@pytest.mark.parametrize("protocol", [11, 12, 13, 14])
+@pytest.mark.parametrize("protocol", [11, 12, 13, 14, 15])
 def test_plate_compatibility(protocol: int) -> None:
     listener = SimpleNamespace(get_rpc_status=lambda: {"protocol_version": protocol},
                                plate_parameters=lambda *args: {"success": True})

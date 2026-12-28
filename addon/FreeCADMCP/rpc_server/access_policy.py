@@ -18,7 +18,7 @@ PRIMITIVES = {
     "Part::Torus": {"Radius1", "Radius2", "Angle1", "Angle2", "Angle3"},
 }
 BLOCKED_METHODS = {
-    "component_catalog", "part_design", "sketch_operation", "exchange_file", "plate_parameters",
+    "assembly_operation", "component_catalog", "part_design", "sketch_operation", "exchange_file", "plate_parameters",
     "execute_code", "execute_code_async", "run_fem_analysis",
     "reload_document", "insert_part_from_library", "get_parts_list", "get_async_status",
     "create_spatial_comment", "list_spatial_comments", "update_spatial_comment",

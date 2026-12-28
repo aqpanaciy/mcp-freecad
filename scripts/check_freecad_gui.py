@@ -50,6 +50,60 @@ def compare_measurements(expected: Any, actual: Any, path: str = "") -> None:
         assert actual == expected, path
 
 
+async def check_assembly(call: Any, folder: Path, phase: str) -> None:
+    root = folder / "allowed"
+    kit = root / "relocated"
+    saved = root / "A1.FCStd"
+    history = []
+
+    async def invoke(tool: str, **args: Any) -> dict:
+        value = json.loads(await call(tool, **args))
+        history.append(value)
+        return value
+
+    if phase == "trusted":
+        doc = "Stack"
+        await call("create_document", name=doc)
+        names = []
+        for sku in ("SHAFT-10X40", "BUSHING-20X30", "WASHER-20X2", "WASHER-20X2"):
+            pin = dict(catalog_dir=str(kit), sku=sku, revision="1")
+            item = (await invoke("search_components", **pin))["items"][0]
+            inserted = await invoke("insert_component", doc_name=doc, **pin, sha256=item["sha256"])
+            names.append(inserted["object_name"])
+        result = await invoke("create_assembly", doc_name=doc, shaft=names[0],
+                              offsets_mm=dict(zip(names[1:], [5, 3, 35])))
+        assert result["solver"]["return_code"] == 0 and result["interference_free"]
+        await call("save_document_copy", doc_name=doc, path=str(saved))
+    else:
+        doc = (await invoke("open_document", path=str(saved)))["document_name"]
+        data = await invoke("inspect_assembly", doc_name=doc)
+        assert len(data["pairs"]) == 6 and data["interference_free"] and data["solver"]["dof"] == 3
+        assert [row["quantity"] for row in data["bom"]] == [1, 1, 2]
+        sleeve = data["instances"][1]["object_name"]
+        assert (await invoke("solve_assembly", doc_name=doc))["solver"]["return_code"] == 0
+        args = dict(doc_name=doc, component=sleeve)
+        bad = await invoke("set_assembly_joint", **args, enabled=True, radial_mm=.3, error=True)
+        assert bad["conflicts"] and bad["mutation_outcome"] == "not_started"
+        defect = await invoke("set_assembly_joint", **args, enabled=False, radial_mm=.3)
+        assert not defect["interference_free"] and defect["pairs"][0]["common_mm3"] > 0
+        await call("save_document_copy", doc_name=doc, path=str(root / "Defect.FCStd"))
+        restored = await invoke("set_assembly_joint", **args, enabled=True)
+        assert restored["interference_free"] and restored["solver"]["dof"] == 3
+        for sku in ("BUSHING-24X36", "BUSHING-20X30"):
+            pin = dict(catalog_dir=str(root / "later"), sku=sku, revision="2")
+            item = (await invoke("search_components", **pin))["items"][0]
+            bad_size = sku == "BUSHING-24X36"
+            updated = await invoke("replace_assembly_component", **args, **pin, sha256=item["sha256"],
+                                   error=bad_size)
+            if bad_size:
+                assert updated["mutation_outcome"] == "not_started"
+                assert (await invoke("inspect_assembly", doc_name=doc))["bom"] == data["bom"]
+            else:
+                assert updated["bom"][0]["revision"] == "2"
+    await call("close_document", doc_name=doc, discard_changes=True)
+    (folder / f"assembly-{phase}.json").write_text(json.dumps(history, indent=2))
+
+
 async def check_catalog(call: Any, folder: Path, phase: str) -> None:
     root = folder / "allowed"
     kit = root / "kit"
@@ -387,7 +441,8 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                 assert bool(reply.model_dump(by_alias=True)["isError"]) == error, text
                 if "sketch" in tool or tool.endswith("_plate_parameters") or tool in {
                     "get_mass_properties", "inspect_shape", "measure_distance", "create_part_design_plate",
-                    "search_components", "insert_component", "audit_component_links",
+                    "create_assembly", "inspect_assembly", "solve_assembly", "set_assembly_joint",
+                    "replace_assembly_component", "search_components", "insert_component", "audit_component_links",
                     "inspect_body", "create_cube_body", "set_edge_finish", "validate_geometry",
                 }:
                     assert reply.model_dump(by_alias=True)["structuredContent"] == json.loads(text)
@@ -405,6 +460,8 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
             assert {"get_mass_properties", "inspect_shape", "measure_distance"} <= names
             files = {"validate_geometry", "open_document", "close_document", "save_document_copy",
                      "import_step", "export_step", "export_stl"}
+            files.update({"create_assembly", "inspect_assembly", "solve_assembly",
+                          "set_assembly_joint", "replace_assembly_component"})
             files.update({"search_components", "insert_component", "audit_component_links"})
             files.update({"create_part_design_plate", "inspect_body", "create_cube_body", "set_edge_finish"})
             files.update({"create_plate_sketches", "inspect_sketch", "create_sketch", "add_sketch_constraint"})
@@ -414,6 +471,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
             else:
                 assert files <= names
                 await check_catalog(call, Path(env["FC_TEST_RUN"]), phase)
+                await check_assembly(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_design(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_exchange(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_parameters(call, Path(env["FC_TEST_RUN"]), phase)
@@ -451,6 +509,12 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                 assert "outside" in reason.lower() and "project_roots" in reason
                 # Exercise the addon directly, independently of MCP tool filtering.
                 with ServerProxy(f"http://127.0.0.1:{ADDRESS[1]}", transport=_TimeoutTransport(timeout=5)) as rpc:
+                    try:
+                        await asyncio.to_thread(rpc.assembly_operation, "inspect", {})
+                    except Fault as exc:
+                        assert exc.faultCode == 403 and "RESTRICTED_MODE" in exc.faultString
+                    else:
+                        raise AssertionError("Assembly accepted")
                     try:
                         await asyncio.to_thread(rpc.component_catalog, "search", {})
                     except Fault as exc:
@@ -569,6 +633,9 @@ def main() -> None:
     subprocess.run([binary / "FreeCADCmd.exe", "-c", f"import runpy;runpy.run_path({str(generator)!r})"],
                    env=dict(env, FC08_OUTPUT=str(kit), FC08_REVISION="1"), stdin=subprocess.DEVNULL,
                    check=True, timeout=90)
+    subprocess.run([binary / "FreeCADCmd.exe", "-c", f"import runpy;runpy.run_path({str(generator)!r})"],
+                   env=dict(env, FC08_OUTPUT=str(allowed / "later"), FC08_REVISION="2"),
+                   stdin=subprocess.DEVNULL, check=True, timeout=90)
     legacy = home / "Mod/parts_library"
     legacy.mkdir()
     shutil.copyfile(kit / "SHAFT-10X40-r1.FCStd", legacy / "Legacy.FCStd")
