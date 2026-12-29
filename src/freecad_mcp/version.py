@@ -24,15 +24,15 @@ from typing import Any
 PROTOCOL_VERSION = 17
 
 try:
-    __version__ = version("freecad-mcp")
+    __version__ = version("mcp-freecad")
 except PackageNotFoundError:
     __version__ = "unknown"
 
 _UPDATE_ADDON = (
-    "Update the addon: copy addon/FreeCADMCP from the matching freecad-mcp "
+    "Update the addon: copy addon/FreeCADMCP from the matching mcp-freecad "
     "release into FreeCAD's Mod directory and restart FreeCAD."
 )
-_UPDATE_SERVER = "Update the MCP server: run `uvx freecad-mcp@latest` or upgrade the package."
+_UPDATE_SERVER = "Update the MCP server: install the matching mcp-freecad wheel from the fork."
 
 
 def is_missing_method_fault(error: BaseException) -> bool:
@@ -53,7 +53,7 @@ def addon_version_warning(status: dict[str, Any] | None) -> str | None:
     ``status`` is the addon's get_rpc_status reply, or None when the addon is
     too old to have that method.
     """
-    server = f"freecad-mcp {__version__} (protocol {PROTOCOL_VERSION})"
+    server = f"mcp-freecad {__version__} (protocol {PROTOCOL_VERSION})"
     if status is None:
         return (
             f"The FreeCAD addon is older than {server}: it has no get_rpc_status. "

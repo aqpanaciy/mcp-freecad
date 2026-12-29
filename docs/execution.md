@@ -131,7 +131,7 @@ launcher is in `/snap/bin`. This lets the confined FreeCAD process read them.
 To use Flatpak explicitly:
 
 ```bash
-freecad-mcp --freecadcmd "flatpak run --command=freecadcmd org.freecad.FreeCAD"
+mcp-freecad --freecadcmd "flatpak run --command=freecadcmd org.freecad.FreeCAD"
 ```
 
 An existing executable file can also be passed directly as the value of
@@ -139,7 +139,7 @@ An existing executable file can also be passed directly as the value of
 quote the path so it reaches the server as one argument:
 
 ```powershell
-freecad-mcp --freecadcmd "C:\Program Files\FreeCAD 1.1\bin\FreeCADCmd.exe"
+mcp-freecad --freecadcmd "C:\Program Files\FreeCAD 1.1\bin\FreeCADCmd.exe"
 ```
 
 In an MCP JSON configuration's `args` array, use

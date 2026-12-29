@@ -1,7 +1,9 @@
 # FreeCAD MCP
 
+<!-- mcp-name: io.github.aqpanaciy/freecad-mcp -->
+
 [![Tests](https://github.com/aqpanaciy/mcp-freecad/actions/workflows/test.yml/badge.svg?branch=aqpanaciy)](https://github.com/aqpanaciy/mcp-freecad/actions/workflows/test.yml)
-[Roadmap](ROADMAP.md) · [Quick start](#quick-start) · [Tool index](#tool-index) · [Engineering examples](#engineering-examples)
+[Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Quick start](#quick-start) · [Tool index](#tool-index) · [Engineering examples](#engineering-examples)
 
 Use Codex, Claude Desktop or another Model Context Protocol (MCP) client to
 inspect a FreeCAD document, build an editable part, check its geometry and
@@ -11,9 +13,9 @@ application. A separate Python server exposes them to the MCP client.
 This is the [aqpanaciy fork](https://github.com/aqpanaciy/mcp-freecad) of
 [neka-nat/freecad-mcp](https://github.com/neka-nat/freecad-mcp). The default
 branch, `aqpanaciy`, includes engineering milestones FC-01 through FC-12.
-**Install both components from the same checkout.** The package still reports
-`0.1.35`, which it shares with upstream. A plain `uvx freecad-mcp` can fetch a
-different build. The fork's standalone 1.0 release is [planned](ROADMAP.md).
+**Install both components from the same checkout.** The FC-13 candidate uses the package and command `mcp-freecad` (1.0.0rc1),
+release 1.0.0-rc.1 and RPC 17. See the [installation and rollback guide](docs/release.md).
+Use a separate environment from upstream. Both distributions import `freecad_mcp`.
 
 | Current scope | Verified configuration |
 | --- | --- |
@@ -50,7 +52,7 @@ terminal outside FreeCAD. The addon uses FreeCAD's bundled Python.
 git clone --branch aqpanaciy https://github.com/aqpanaciy/mcp-freecad.git
 cd mcp-freecad
 uv sync --locked --python 3.12
-uv run --locked freecad-mcp --version
+uv run --locked mcp-freecad --version
 ```
 
 Copy [addon/FreeCADMCP](addon/FreeCADMCP) into the active FreeCAD profile's
@@ -99,7 +101,7 @@ in the environment that launches Codex.
 ```toml
 [mcp_servers.freecad-mcp]
 command = "uv"
-args = ["--directory", "C:/src/mcp-freecad", "run", "--locked", "freecad-mcp", "--host", "127.0.0.1", "--freecadcmd", "C:/FreeCAD/bin/FreeCADCmd.exe"]
+args = ["--directory", "C:/src/mcp-freecad", "run", "--locked", "mcp-freecad", "--host", "127.0.0.1", "--freecadcmd", "C:/FreeCAD/bin/FreeCADCmd.exe"]
 env_vars = ["FREECAD_MCP_TOKEN"]
 ```
 
@@ -111,7 +113,7 @@ Ensure the server receives the token through its environment.
   "mcpServers": {
     "freecad-mcp": {
       "command": "uv",
-      "args": ["--directory", "C:/src/mcp-freecad", "run", "--locked", "freecad-mcp", "--host", "127.0.0.1", "--freecadcmd", "C:/FreeCAD/bin/FreeCADCmd.exe"]
+      "args": ["--directory", "C:/src/mcp-freecad", "run", "--locked", "mcp-freecad", "--host", "127.0.0.1", "--freecadcmd", "C:/FreeCAD/bin/FreeCADCmd.exe"]
     }
   }
 }
@@ -210,7 +212,7 @@ launch commands above wherever a guide refers to the upstream repository
 or package.
 
 - [Installation and addon paths](docs/installation.md) · [Configuration and HTTP transport](docs/configuration.md) · [Restricted mode](docs/restricted-mode.md) · [Docker](docs/docker.md)
-- [Core tools](docs/tools.md) · [GUI, background and headless execution](docs/execution.md) · [Agent skill](skills/freecad-mcp/SKILL.md)
+- [All tool contracts](docs/contracts.md) · [Core tools](docs/tools.md) · [GUI, background and headless execution](docs/execution.md) · [Agent skill](skills/freecad-mcp/SKILL.md)
 - [Demos and integrations](docs/examples.md) · [FC-12 test harness](scripts/check_delivery.py) · [Delivery client](src/freecad_mcp/delivery.py)
 
 <details>

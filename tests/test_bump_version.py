@@ -48,7 +48,7 @@ def registry(tmp_path: Path) -> Path:
     path.write_text(json.dumps({
         "version": "1.2.3",
         "packages": [
-            {"identifier": "freecad-mcp", "version": "1.2.3"},
+            {"identifier": "mcp-freecad", "version": "1.2.3"},
             {"identifier": "unrelated", "version": "3.0.0"},
         ],
     }), encoding="utf-8")
@@ -72,7 +72,7 @@ def test_repeating_version_does_not_change_date_or_file(metadata: Path) -> None:
     assert metadata.stat().st_mtime_ns == before
 
 
-@pytest.mark.parametrize("version", ["v1.2.4", "01.2.4", "1.2", "1.2.4rc1", "<x>", "1.2.2"])
+@pytest.mark.parametrize("version", ["v1.2.4", "01.2.4", "1.2", "1.2.4rc01", "<x>", "1.2.2"])
 def test_invalid_or_older_version_leaves_file_untouched(metadata: Path, version: str) -> None:
     with pytest.raises(ValueError):
         bump.bump_version(metadata, version, date(2026, 10, 13))

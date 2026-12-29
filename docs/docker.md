@@ -14,8 +14,8 @@ into the container.
 ## Linux: host networking (recommended)
 
 ```bash
-docker build -t freecad-mcp .
-docker run --rm --init --network host freecad-mcp
+docker build -t mcp-freecad .
+docker run --rm --init --network host mcp-freecad
 ```
 
 With `--network host` the container shares your machine's loopback, so it reaches
@@ -28,7 +28,7 @@ Application options go after the image name and replace the image's default
 arguments, so repeat `--transport streamable-http` when customizing the service:
 
 ```bash
-docker run --rm --init --network host freecad-mcp \
+docker run --rm --init --network host mcp-freecad \
   --transport streamable-http --listen-port 9000
 ```
 
@@ -36,7 +36,7 @@ To require a token, export `FREECAD_MCP_LISTEN_TOKEN` and pass Docker's environm
 option **before** the image name:
 
 ```bash
-docker run --rm --init --network host -e FREECAD_MCP_LISTEN_TOKEN freecad-mcp
+docker run --rm --init --network host -e FREECAD_MCP_LISTEN_TOKEN mcp-freecad
 ```
 
 Alternatively, append `--transport streamable-http --listen-token <token>` after
@@ -77,7 +77,7 @@ and no running container, because Claude Desktop launches it on demand:
     "freecad": {
       "command": "docker",
       "args": ["run", "-i", "--rm", "--init", "--network", "host",
-               "freecad-mcp", "--transport", "stdio"]
+               "mcp-freecad", "--transport", "stdio"]
     }
   }
 }
@@ -103,7 +103,7 @@ docker run --rm --init \
   --add-host=host.docker.internal:host-gateway \
   -e FREECAD_MCP_LISTEN_TOKEN \
   -p 127.0.0.1:8000:8000 \
-  freecad-mcp --transport streamable-http --listen-host 0.0.0.0 \
+  mcp-freecad --transport streamable-http --listen-host 0.0.0.0 \
   --host host.docker.internal
 ```
 
@@ -129,7 +129,7 @@ If your client cannot send an Authorization header, you can opt out by adding
 docker run --rm --init \
   --add-host=host.docker.internal:host-gateway \
   -p 127.0.0.1:8000:8000 \
-  freecad-mcp --transport streamable-http --listen-host 0.0.0.0 \
+  mcp-freecad --transport streamable-http --listen-host 0.0.0.0 \
   --host host.docker.internal --allow-insecure-remote
 ```
 

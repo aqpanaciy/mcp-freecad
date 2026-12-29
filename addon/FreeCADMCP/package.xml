@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <package format="1" xmlns="https://wiki.freecad.org/Package_Metadata">
-  <name>FreeCAD MCP</name>
+  <name>FreeCAD MCP (aqpanaciy)</name>
   <description>Control FreeCAD from AI assistants via the Model Context Protocol — XML-RPC server addon with GUI-thread dispatch, screenshots, parts library and FEM helpers.</description>
-  <version>0.1.35</version>
-  <date>2026-12-24</date>
-  <maintainer email="nekanat.stock@gmail.com">neka-nat</maintainer>
+  <version>1.0.0rc1</version>
+  <date>2026-12-29</date>
+  <author email="nekanat.stock@gmail.com">neka-nat</author>
+  <maintainer>aqpanaciy</maintainer>
   <license>MIT</license>
-  <url type="repository" branch="main">https://github.com/neka-nat/freecad-mcp</url>
-  <url type="bugtracker">https://github.com/neka-nat/freecad-mcp/issues</url>
-  <url type="readme">https://github.com/neka-nat/freecad-mcp/blob/main/README.md</url>
+  <url type="repository" branch="aqpanaciy">https://github.com/aqpanaciy/mcp-freecad</url>
+  <url type="bugtracker">https://github.com/aqpanaciy/mcp-freecad/issues</url>
+  <url type="readme">https://github.com/aqpanaciy/mcp-freecad/blob/aqpanaciy/README.md</url>
   <content>
     <workbench>
       <classname>FreeCADMCPAddonWorkbench</classname>

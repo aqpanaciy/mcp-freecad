@@ -15,7 +15,16 @@ METADATA = ROOT / "addon" / "FreeCADMCP" / "package.xml"
 ROOT_METADATA = ROOT / "package.xml"
 REGISTRY = ROOT / "server.json"
 NAMESPACE = "{https://wiki.freecad.org/Package_Metadata}"
-VERSION = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
+VERSION = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:rc[1-9][0-9]*)?")
+
+
+def release_version(value: str) -> str:
+    return value.replace("rc", "-rc.")
+
+
+def version_key(value: str) -> tuple[int, ...]:
+    core, _, candidate = value.partition("rc")
+    return (*map(int, core.split(".")), int(not candidate), int(candidate or 0))
 
 
 def release_fields(path: Path, text: str) -> tuple[str, str]:
@@ -60,11 +69,11 @@ def registry_metadata(path: Path, text: str, expected: str) -> dict:
         raise ValueError(f"Invalid registry metadata in {path}")
     if not all(isinstance(p, dict) for p in data["packages"]):
         raise ValueError(f"Invalid package entry in {path}")
-    packages = [p for p in data["packages"] if p.get("identifier") == "freecad-mcp"]
+    packages = [p for p in data["packages"] if p.get("identifier") == "mcp-freecad"]
     if not packages:
-        raise ValueError(f"Missing freecad-mcp package in {path}")
+        raise ValueError(f"Missing mcp-freecad package in {path}")
     versions = [data.get("version"), *(p.get("version") for p in packages)]
-    if any(value != expected for value in versions):
+    if versions[0] != release_version(expected) or any(v != expected for v in versions[1:]):
         raise ValueError(f"Registry versions {versions} != package.xml version {expected}")
     return data
 
@@ -96,7 +105,7 @@ def updated_manifest(
         raise ValueError("Use a release version in X.Y.Z format, without a v prefix")
     if new_version == old_version:
         return text
-    if tuple(map(int, new_version.split("."))) < tuple(map(int, old_version.split("."))):
+    if version_key(new_version) < version_key(old_version):
         raise ValueError(f"New version {new_version} must be greater than {old_version}")
 
     for tag, value in (("version", new_version), ("date", release_date.isoformat())):
@@ -131,9 +140,9 @@ def bump_release(
     data = registry_metadata(registry, originals[registry], previous)
     if new_version == previous:
         return previous
-    data["version"] = new_version
+    data["version"] = release_version(new_version)
     for package in data["packages"]:
-        if package.get("identifier") == "freecad-mcp":
+        if package.get("identifier") == "mcp-freecad":
             package["version"] = new_version
     newline = "\r\n" if "\r\n" in originals[registry] else "\n"
     replacements[registry] = (json.dumps(data, indent=2, ensure_ascii=False) + "\n").replace("\n", newline)
@@ -159,13 +168,13 @@ def bump_release(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("version", nargs="?", help="New release version (X.Y.Z)")
+    mode.add_argument("version", nargs="?", help="New release version (X.Y.Z or X.Y.ZrcN)")
     mode.add_argument("--check", action="store_true", help="Check both manifests, installed package and registry")
     args = parser.parse_args()
     try:
         if args.check:
             expected, _ = check_manifests(METADATA, ROOT_METADATA)
-            actual = installed_version("freecad-mcp")
+            actual = installed_version("mcp-freecad")
             if actual != expected:
                 raise ValueError(f"Installed version {actual} != package.xml version {expected}")
             check_registry(REGISTRY, expected)

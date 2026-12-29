@@ -11,9 +11,9 @@ from mcp.client.stdio import stdio_client
 
 def test_cli_discovers_document_tools_without_freecad() -> None:
     # Use the entry point from this SDK matrix environment, even if another
-    # freecad-mcp is installed elsewhere on PATH.
-    command = shutil.which("freecad-mcp", path=sysconfig.get_path("scripts"))
-    assert command is not None, "Missing freecad-mcp console script in the test environment"
+    # mcp-freecad is installed elsewhere on PATH.
+    command = shutil.which("mcp-freecad", path=sysconfig.get_path("scripts"))
+    assert command is not None, "Missing mcp-freecad console script in the test environment"
     params = StdioServerParameters(command=command, args=[], env={"FREECAD_MCP_RESTRICTED": "0"})
 
     async def discover() -> set[str]:

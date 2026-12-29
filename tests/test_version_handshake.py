@@ -129,7 +129,7 @@ def check(interface: object) -> tuple[str | None, FreeCADConnection]:
 def test_addon_and_server_share_protocol_and_package_version() -> None:
     addon = load_addon_version()
     assert addon.PROTOCOL_VERSION == PROTOCOL_VERSION
-    assert addon.__version__ == version("freecad-mcp")
+    assert addon.__version__ == version("mcp-freecad")
 
 
 def test_copied_addon_reads_its_own_metadata(tmp_path: Path) -> None:

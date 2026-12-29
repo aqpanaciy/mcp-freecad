@@ -1,5 +1,5 @@
 [project]
-name = "freecad-mcp"
+name = "mcp-freecad"
 dynamic = ["version"]
 description = "MCP server for FreeCAD: create and edit models, run Python scripts, inspect documents and run FEM analyses from Claude and other MCP clients"
 keywords = ["freecad", "mcp", "model-context-protocol", "cad", "3d-modeling", "fem", "claude"]
@@ -7,6 +7,7 @@ readme = "README.md"
 authors = [
     { name = "neka-nat", email = "nekanat.stock@gmail.com" }
 ]
+maintainers = [{ name = "aqpanaciy" }]
 license = { text = "MIT" }
 requires-python = ">=3.12"
 dependencies = [
@@ -20,12 +21,12 @@ dependencies = [
 ]
 
 [project.urls]
-Repository = "https://github.com/neka-nat/freecad-mcp"
-Documentation = "https://github.com/neka-nat/freecad-mcp/tree/main/docs"
-Issues = "https://github.com/neka-nat/freecad-mcp/issues"
+Repository = "https://github.com/aqpanaciy/mcp-freecad"
+Documentation = "https://github.com/aqpanaciy/mcp-freecad/tree/aqpanaciy/docs"
+Issues = "https://github.com/aqpanaciy/mcp-freecad/issues"
 
 [project.scripts]
-freecad-mcp = "freecad_mcp.server:main"
+mcp-freecad = "freecad_mcp.server:main"
 
 [dependency-groups]
 dev = [
@@ -44,6 +45,9 @@ cache-keys = [{ file = "pyproject.toml" }, { file = "addon/FreeCADMCP/package.xm
 
 [tool.hatch.build.targets.sdist]
 exclude = ["assets", "results"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/freecad_mcp"]
 
 [build-system]
 requires = ["hatchling"]

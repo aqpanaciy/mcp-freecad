@@ -123,7 +123,7 @@ async def server_lifespan(server: FastMCP) -> AsyncIterator[Dict[str, Any]]:
 
 
 mcp = FastMCP(
-    "FreeCADMCP",
+    "mcp-freecad",
     instructions="FreeCAD integration through the Model Context Protocol",
     lifespan=server_lifespan,
 )
@@ -1500,7 +1500,7 @@ def main() -> None:
     import os
 
     parser = argparse.ArgumentParser()
-    parser.add_argument("--version", action="version", version=f"freecad-mcp {__version__}")
+    parser.add_argument("--version", action="version", version=f"mcp-freecad {__version__}")
     parser.add_argument("--restricted", action="store_true", help="Disable Python/headless/FEM and require an owner-configured restricted FreeCAD addon")
     parser.add_argument("--only-text-feedback", action="store_true", help="Only return text feedback")
     parser.add_argument("--rpc-port", type=parse_listen_port, default=9875, help="FreeCAD RPC port")

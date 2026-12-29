@@ -11,7 +11,7 @@ RUN useradd --create-home --uid 1000 mcp
 USER mcp
 
 EXPOSE 8000
-ENTRYPOINT ["freecad-mcp"]
+ENTRYPOINT ["mcp-freecad"]
 # Default: HTTP on 127.0.0.1:8000, reaching FreeCAD at localhost:9875. That is
 # only reachable from the host with `docker run --network host`. For bridge
 # networking see docs/docker.md (it needs --listen-host 0.0.0.0 and a token).

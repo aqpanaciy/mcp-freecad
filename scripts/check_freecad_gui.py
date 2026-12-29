@@ -505,7 +505,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
     args = ["--rpc-port", str(ADDRESS[1]), "--host", ADDRESS[0], "--only-text-feedback", "--freecadcmd", str(binary)]
     if restricted:
         args.append("--restricted")
-    cli = Path(sys.executable).with_name("freecad-mcp.exe")
+    cli = Path(sys.executable).with_name("mcp-freecad.exe")
     params = StdioServerParameters(command=str(cli), args=args, env=env)
     with anyio.fail_after(90):
         async with stdio_client(params) as streams, ClientSession(*streams) as client:

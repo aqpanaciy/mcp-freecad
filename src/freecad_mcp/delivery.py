@@ -410,7 +410,7 @@ def main():
     parser.add_argument("request", type=Path)
     parser.add_argument("root", type=Path)
     parser.add_argument("--freecadcmd", required=True, type=Path)
-    parser.add_argument("--server", default="freecad-mcp")
+    parser.add_argument("--server", default="mcp-freecad")
     parser.add_argument("--port", type=int, default=9875)
     parser.add_argument("--catalog", type=Path)
     parser.add_argument("--agent", default="FC-12 structured client v1")

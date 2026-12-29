@@ -27,8 +27,8 @@ reduce token use:
 {
   "mcpServers": {
     "freecad": {
-      "command": "uvx",
-      "args": ["freecad-mcp", "--only-text-feedback"]
+      "command": "mcp-freecad",
+      "args": ["--only-text-feedback"]
     }
   }
 }
@@ -97,8 +97,8 @@ Pass `--host` with the IP address or hostname of the machine running FreeCAD:
 {
   "mcpServers": {
     "freecad": {
-      "command": "uvx",
-      "args": ["freecad-mcp", "--host", "192.168.1.100"]
+      "command": "mcp-freecad",
+      "args": ["--host", "192.168.1.100"]
     }
   }
 }
@@ -126,8 +126,8 @@ variable:
 {
   "mcpServers": {
     "freecad": {
-      "command": "uvx",
-      "args": ["freecad-mcp", "--host", "192.168.1.100"],
+      "command": "mcp-freecad",
+      "args": ["--host", "192.168.1.100"],
       "env": { "FREECAD_MCP_TOKEN": "<the token set in FreeCAD>" }
     }
   }
@@ -161,8 +161,8 @@ By default the MCP server speaks stdio and the MCP client launches it. To run it
 as a long-lived HTTP service instead (for example in a container):
 
 ```bash
-freecad-mcp --transport streamable-http          # http://127.0.0.1:8000/mcp
-freecad-mcp --transport sse                      # http://127.0.0.1:8000/sse
+mcp-freecad --transport streamable-http          # http://127.0.0.1:8000/mcp
+mcp-freecad --transport sse                      # http://127.0.0.1:8000/sse
 ```
 
 `streamable-http` is preferred; `sse` is deprecated in the MCP specification.

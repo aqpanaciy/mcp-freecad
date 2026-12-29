@@ -20,7 +20,7 @@ from freecad_mcp.handoff import PLATES, sha
 
 async def exercise(binary, folder, env, mode):
     root = folder / "allowed"
-    cli = Path(sys.executable).with_name("freecad-mcp.exe")
+    cli = Path(sys.executable).with_name("mcp-freecad.exe")
     params = StdioServerParameters(
         command=str(cli),
         args=[

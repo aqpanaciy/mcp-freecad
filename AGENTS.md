@@ -1,10 +1,10 @@
 # Repository Guidelines
 
 ## Project Structure & Module Organization
-`src/freecad_mcp/` contains the packaged MCP server and CLI entrypoint exposed as `freecad-mcp`. `addon/FreeCADMCP/` is the FreeCAD addon loaded inside FreeCAD, with XML-RPC and toolbar logic under `rpc_server/`. `examples/` holds integration samples for ADK and LangChain. `assets/` stores README media, while `results/` and `dist/` contain sample outputs and built distributions rather than core source.
+`src/freecad_mcp/` contains the packaged MCP server and CLI entrypoint exposed as `mcp-freecad`. `addon/FreeCADMCP/` is the FreeCAD addon loaded inside FreeCAD, with XML-RPC and toolbar logic under `rpc_server/`. `examples/` holds integration samples for ADK and LangChain. `assets/` stores README media, while `results/` and `dist/` contain sample outputs and built distributions rather than core source.
 
 ## Build, Test, and Development Commands
-`uv sync` installs the pinned Python environment from `uv.lock`. `uv run freecad-mcp --help` verifies the CLI entrypoint; use `uv run freecad-mcp --host localhost --only-text-feedback` for a local MCP run against an existing FreeCAD RPC server. `uv run python -m compileall src addon` is the current fast validation pass for syntax issues. `uv build` creates the wheel and source distribution in `dist/`.
+`uv sync` installs the pinned Python environment from `uv.lock`. `uv run mcp-freecad --help` verifies the CLI entrypoint; use `uv run mcp-freecad --host localhost --only-text-feedback` for a local MCP run against an existing FreeCAD RPC server. `uv run python -m compileall src addon` is the current fast validation pass for syntax issues. `uv build` creates the wheel and source distribution in `dist/`.
 
 For addon testing, copy `addon/FreeCADMCP` into your FreeCAD `Mod/` directory, restart FreeCAD, switch to the `MCP Addon` workbench, and start the RPC server from the `FreeCAD MCP` toolbar.
 

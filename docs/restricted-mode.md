@@ -31,7 +31,7 @@ documents created by this restricted listener. Restart the RPC listener.
 Start the MCP server with:
 
 ```sh
-freecad-mcp --restricted
+mcp-freecad --restricted
 ```
 
 Alternatively, set `FREECAD_MCP_RESTRICTED=1` in **both processes' environments**.

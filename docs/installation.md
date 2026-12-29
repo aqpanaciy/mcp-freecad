@@ -8,7 +8,7 @@ setting up the addon and MCP client. The MCP server requires Python 3.12 or late
 The two components use separate Python environments. The addon runs inside
 FreeCAD with its bundled Python (which can be Python 3.11); the external MCP
 server runs with Python 3.12 or later, supplied by `uv` or a separate installation.
-Do not install the `freecad-mcp` package into FreeCAD's bundled Python.
+Do not install the `mcp-freecad` package into FreeCAD's bundled Python.
 
 On Windows, you can [install uv and uvx with WinGet](https://docs.astral.sh/uv/getting-started/installation/)
 using `winget install --id=astral-sh.uv -e`.
@@ -16,8 +16,8 @@ using `winget install --id=astral-sh.uv -e`.
 ## Install the addon
 
 ```bash
-git clone https://github.com/neka-nat/freecad-mcp.git
-cd freecad-mcp
+git clone https://github.com/aqpanaciy/mcp-freecad.git
+cd mcp-freecad
 ```
 
 Copy the `addon/FreeCADMCP` directory into the addon directory for your FreeCAD
@@ -33,6 +33,7 @@ requires a separate review.
 
 | Platform / installation | Directory |
 | --- | --- |
+| Windows, FreeCAD 26.3 | `%APPDATA%\FreeCAD\v26-3\Mod\` |
 | Windows, FreeCAD 1.1 | `%APPDATA%\FreeCAD\v1-1\Mod\` |
 | Windows, older unversioned installations | `%APPDATA%\FreeCAD\Mod\` |
 | macOS, FreeCAD 1.1 | `~/Library/Application Support/FreeCAD/v1-1/Mod/` |
@@ -140,7 +141,7 @@ to enable it on subsequent launches.
 
 ### Keep the addon and server in sync
 
-The addon and the `freecad-mcp` package are updated separately. On first
+The addon and the `mcp-freecad` package are updated separately. On first
 connection the MCP server compares its protocol version with the addon's. If the
 addon is older, newer, or predates version reporting, the next tool reply starts
 with a warning that says which side to update, and `get_rpc_status` reports it
@@ -176,17 +177,17 @@ print(bridge.rpc_server_instance.server_address if bridge.rpc_server_instance el
 
 ## Connect an MCP client
 
-Use the [Claude Desktop configuration in the quick start](../README.md#2-connect-claude-desktop)
-to run the published package with `uvx`. For remote FreeCAD installations, see
+Use the [client configuration in the quick start](../README.md#3-connect-an-mcp-client)
+to run the fork from a checkout. For remote FreeCAD installations, see
 [remote connections](configuration.md#remote-connections).
 
-Use `uvx freecad-mcp --version` to print the MCP server package version and
+Use `uv run --locked mcp-freecad --version` to print the MCP server package version and
 exit without connecting to FreeCAD. To check the addon loaded in FreeCAD,
 use the `get_rpc_status` tool after starting the RPC listener.
 
 ### Windows client launch troubleshooting
 
-First confirm that the external server can start with `uvx freecad-mcp --help`.
+First confirm that the external server can start with `uv run --locked mcp-freecad --help`.
 The MCP server communicates with its client over standard input/output. Port
 9875 is the addon's XML-RPC endpoint, so do not configure an HTTP/SSE MCP client
 to connect directly to that port.
@@ -196,10 +197,10 @@ entrypoint executable. A [reported workaround](https://github.com/neka-nat/freec
 is to launch it through `cmd`:
 
 ```json
-["cmd", "/c", "freecad-mcp"]
+["cmd", "/c", "mcp-freecad"]
 ```
 
-Use the absolute path to `freecad-mcp.exe` if it is not on the client's `PATH`,
+Use the absolute path to `mcp-freecad.exe` if it is not on the client's `PATH`,
 and adapt this command array to your client's configuration format. This is a
 client-specific workaround, not a requirement for all Windows clients.
 
@@ -215,11 +216,11 @@ repository:
 
 ```bash
 uv sync
-uv run freecad-mcp --version
-uv run freecad-mcp --help
+uv run --locked mcp-freecad --version
+uv run --locked mcp-freecad --help
 ```
 
-Configure Claude Desktop to use your checkout. Replace `/path/to/freecad-mcp/`
+Configure Claude Desktop to use your checkout. Replace `/path/to/mcp-freecad/`
 with its absolute path:
 
 ```json
@@ -229,9 +230,9 @@ with its absolute path:
       "command": "uv",
       "args": [
         "--directory",
-        "/path/to/freecad-mcp/",
+        "/path/to/mcp-freecad/",
         "run",
-        "freecad-mcp"
+        "mcp-freecad"
       ]
     }
   }
@@ -248,18 +249,18 @@ The Python build and the installed addon read the release version from
 `addon/FreeCADMCP/package.xml`. The root `package.xml` mirrors its version and
 date for the Addon Manager. Each manifest has its own workbench path.
 
-Run the following commands from the repository root, replacing `0.1.35` with
+Run the following commands from the repository root, replacing `1.0.0rc1` with
 the next release version.
 
 ```bash
-uv run --no-project python scripts/bump_version.py 0.1.35
+uv run --no-project python scripts/bump_version.py 1.0.0rc1
 uv run --locked python scripts/bump_version.py --check
 uv run --locked pytest -q
 uv build
 ```
 
 The first command checks both manifests and `server.json` before updating
-their release fields. It accepts increasing `X.Y.Z` versions. Repeating the
+their release fields. It accepts increasing `X.Y.Z` or `X.Y.ZrcN` versions. Repeating the
 current version leaves matching files unchanged. If a write fails, the script
 attempts to restore earlier files and identifies any that need manual recovery.
 The `--check` command also verifies the installed package version.

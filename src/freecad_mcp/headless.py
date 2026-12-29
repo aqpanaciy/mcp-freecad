@@ -221,7 +221,7 @@ def run_headless(code: str, timeout: float, command: list[str] | None) -> dict[s
     if not command:
         return {
             "success": False, "mutation_outcome": "not_started",
-            "error": "freecadcmd not found: install FreeCAD, or pass --freecadcmd to freecad-mcp",
+            "error": "freecadcmd not found: install FreeCAD, or pass --freecadcmd to mcp-freecad",
         }
     # freecadcmd block-buffers stdout into a pipe and does not flush it when the
     # script raises, exits, aborts or is killed; PYTHONUNBUFFERED has no effect.
