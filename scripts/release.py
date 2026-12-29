@@ -1,12 +1,14 @@
 """Build a source-pinned release or verify it before installing any component."""
+
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import re
 import subprocess
 import tarfile
+import tempfile
 import zipfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -18,8 +20,11 @@ def digest(path: Path) -> str:
 def artifacts(version: str) -> tuple[str, str, str]:
     if not re.fullmatch(r"\d+\.\d+\.\d+(?:rc[1-9]\d*)?", version):
         raise ValueError("Invalid version")
-    return (f"mcp_freecad-{version}-py3-none-any.whl", f"mcp_freecad-{version}.tar.gz",
-            f"FreeCADMCP-{version}.zip")
+    return (
+        f"mcp_freecad-{version}-py3-none-any.whl",
+        f"mcp_freecad-{version}.tar.gz",
+        f"FreeCADMCP-{version}.zip",
+    )
 
 
 def verify(folder: Path, expected: str) -> dict:
@@ -47,7 +52,6 @@ def build(folder: Path) -> None:
     commit = git("rev-parse", "HEAD")
     folder.mkdir(parents=True, exist_ok=False)
     # Build exclusively from tracked files, excluding even ignored local files.
-    import tempfile
 
     with tempfile.TemporaryDirectory() as tmp:
         source = Path(tmp) / "source"
@@ -57,6 +61,11 @@ def build(folder: Path) -> None:
             src.extractall(source, filter="data")
         meta = json.loads((source / "server.json").read_bytes())
         version = meta["packages"][0]["version"]
+        if (
+            meta["name"] != "io.github.aqpanaciy/mcp-freecad"
+            or meta["packages"][0]["identifier"] != "mcp-freecad"
+        ):
+            raise ValueError("Unexpected registry metadata")
         names = artifacts(version)
         subprocess.run(["uv", "build", "--out-dir", str(folder)], cwd=source, check=True)
         addon = source / "addon/FreeCADMCP"
@@ -65,8 +74,12 @@ def build(folder: Path) -> None:
                 if path.is_file():
                     out.write(path, path.relative_to(addon.parent))
             out.write(source / "LICENSE", "FreeCADMCP/LICENSE")
-    data = {"commit": commit, "version": version, "release": meta["version"],
-            "files": {name: digest(folder / name) for name in names}}
+    data = {
+        "commit": commit,
+        "version": version,
+        "release": meta["version"],
+        "files": {name: digest(folder / name) for name in names},
+    }
     manifest = folder / "release.json"
     manifest.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     sha = digest(manifest)

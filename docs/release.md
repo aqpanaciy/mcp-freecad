@@ -56,7 +56,7 @@ python scripts/pair.py $profileDir install $release $sha --previous-server 'C:/c
 ```
 
 The previous command must report `freecad-mcp 0.1.35`. Confirm that this is
-the FC-12 fork before use. The installer verifies the executable, addon files
+the FC-12 fork before use. The installer verifies the executable, installed fork modules against the wheel, addon files
 and reported versions. It creates a versioned server directory, saves the
 old addon outside Mod, and switches the active record after the new addon
 passes verification. Settings, token and project files are outside the switch.

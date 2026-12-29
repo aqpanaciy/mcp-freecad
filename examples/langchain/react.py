@@ -22,7 +22,7 @@ llm = ChatGroq(
 # MCP server parameters
 server_params = StdioServerParameters(
     command="uv",
-    args=["--directory", "path/to/freecad-mcp", "run", "freecad-mcp"]
+    args=["--directory", "path/to/mcp-freecad", "run", "--locked", "mcp-freecad"]
 )
 
 # Basic CAD assistant prompt

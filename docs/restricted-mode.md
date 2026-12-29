@@ -55,6 +55,7 @@ tool even when the addon is restricted.
 | Create/list documents | Creates managed scratch documents; lists only documents in scope |
 | Create/edit/delete objects | Native `Part::Box`, `Part::Cylinder`, `Part::Cone`, `Part::Sphere`, `Part::Torus` |
 | Object properties | Numeric dimensions/angles, `Label`, and structured `Placement` (`Base`, `Rotation`) |
+| Shapes, mass and distance | Measurements on eligible objects only |
 | Read objects and views | Only documents in scope; screenshots require the displayed document to be in scope |
 | RPC/task status | Health plus late mutation results belonging to this listener |
 | Python, including async and headless | Disabled and hidden from MCP discovery |

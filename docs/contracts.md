@@ -93,7 +93,7 @@ following rules apply to every tool in the corresponding README group.
 | Measurement | Choose local or world coordinates where supported. Empty or invalid shapes, unsupported frames and nonpositive densities fail. Missing density leaves mass unset. |
 | Exchange and validation | STEP and STL represent geometry. STL coordinates are in mm. Check file creation, import errors, solid count and each validation metric. A failed subprocess does not establish validity. |
 | Plate parameters | L, W, T, D, E mean length, width, thickness, diameter and inset in mm. Check units, cyclic references and invalid clearances. |
-| Sketcher | Supply geometry in the sketch plane and constraint values in the units required by the constraint. Check solver state, degrees of freedom and open or conflicting profiles. |
+| Sketcher | Supply geometry in the sketch plane and dimensional constraint values in mm. Check solver state, degrees of freedom and open or conflicting profiles. |
 | Part Design | A managed plate requires an empty document. Check Tip, recompute and solid count. A bad edge index or excessive finish radius can fail the operation. |
 | Parts and catalogs | Resolve SKU, revision and SHA-256. Stop on ambiguous matches, unresolved links or checksum errors. |
 | Assembly | Offsets are axial, clearances in mm and common volumes in mm³. Solver success alone does not exclude collisions. Check interference, conflicts and BOM after a replacement. |

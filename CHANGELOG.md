@@ -4,7 +4,7 @@
 
 - The aqpanaciy fork uses the Python distribution and command `mcp-freecad`
   (version `1.0.0rc1`). The upstream package and command were `freecad-mcp`.
-  Install in a separate environment. Registry ID `io.github.aqpanaciy/freecad-mcp`
+  Install in a separate environment. Registry ID `io.github.aqpanaciy/mcp-freecad`
   is metadata for this candidate. No registry availability is implied.
 - The Python module `freecad_mcp`, manual addon folder `FreeCADMCP`,
   settings file, workbench class and protocol 17 remain unchanged.

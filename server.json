@@ -1,6 +1,6 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.aqpanaciy/freecad-mcp",
+  "name": "io.github.aqpanaciy/mcp-freecad",
   "title": "FreeCAD MCP (aqpanaciy)",
   "description": "Control FreeCAD from MCP clients: create and edit models, run Python and FEM analyses.",
   "repository": {

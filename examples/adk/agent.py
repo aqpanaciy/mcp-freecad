@@ -4,7 +4,7 @@ from google.adk.tools.mcp_tool.mcp_toolset import MCPToolset, StdioServerParamet
 # Agent configuration
 AGENT_NAME = "cad_design_agent"
 MODEL_NAME = "gemini-2.5-flash-lite"
-FREECAD_MCP_DIR = "path/to/freecad-mcp"  # Replace with actual path
+FREECAD_MCP_DIR = "path/to/mcp-freecad"  # Replace with actual path
 
 # Basic instruction
 BASIC_PROMPT = "You are a CAD designer."
@@ -18,7 +18,7 @@ root_agent = LlmAgent(
         MCPToolset(
             connection_params=StdioServerParameters(
                 command="uv",
-                args=["--directory", FREECAD_MCP_DIR, "run", "freecad-mcp"]
+                args=["--directory", FREECAD_MCP_DIR, "run", "--locked", "mcp-freecad"]
             )
         )
     ]

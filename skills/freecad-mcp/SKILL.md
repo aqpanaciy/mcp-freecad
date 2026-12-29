@@ -1,11 +1,11 @@
 ---
 name: freecad-mcp
-description: Best practices for modelling in FreeCAD through the freecad-mcp MCP server. Use when creating, editing, inspecting, or analysing FreeCAD documents with the freecad-mcp tools (create_document, create_object, edit_object, execute_code, run_fem_analysis, spatial comments), or when a FreeCAD MCP call fails, times out, or returns an unexpected result.
+description: Best practices for modelling in FreeCAD through the mcp-freecad MCP server. Use when creating, editing, inspecting, or analysing FreeCAD documents with the mcp-freecad tools (create_document, create_object, edit_object, execute_code, run_fem_analysis, spatial comments), or when a FreeCAD MCP call fails, times out, or returns an unexpected result.
 ---
 
 # FreeCAD MCP — modelling best practices
 
-This skill guides an agent using the [freecad-mcp](https://github.com/neka-nat/freecad-mcp)
+This skill guides an agent using the [mcp-freecad](https://github.com/aqpanaciy/mcp-freecad)
 tools. It assumes the FreeCAD addon is installed, FreeCAD is open, and the RPC
 server has been started from the **FreeCAD MCP** toolbar. The server connects to
 the GUI addon on the first RPC-backed tool call. Tool discovery and headless

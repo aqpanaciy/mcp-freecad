@@ -1,14 +1,16 @@
 """Manage one manual FreeCAD addon installation and its isolated server environments."""
+
 import argparse
+import hashlib
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
+from pathlib import Path
 
 from release import artifacts, digest, verify
 
@@ -21,8 +23,25 @@ def version(addon: Path) -> str:
 
 
 def inventory(folder: Path) -> dict:
-    return {f.relative_to(folder).as_posix(): digest(f) for f in folder.rglob("*")
-            if f.is_file() and "__pycache__" not in f.parts and f.suffix != ".pyc"}
+    return {
+        f.relative_to(folder).as_posix(): digest(f)
+        for f in folder.rglob("*")
+        if f.is_file() and "__pycache__" not in f.parts and f.suffix != ".pyc"
+    }
+
+
+def check_modules(cli: Path, expected: dict) -> None:
+    env = cli.parent.parent
+    modules = (
+        env / "Lib/site-packages/freecad_mcp"
+        if os.name == "nt"
+        else env / "lib/python3.12/site-packages/freecad_mcp"
+    )
+    if (
+        not {"delivery.py", "handoff.py", "server.py"} <= expected.keys()
+        or inventory(modules) != expected
+    ):
+        raise ValueError("Installed server files differ from the wheel")
 
 
 def check(record: dict, addon: Path) -> None:
@@ -31,6 +50,8 @@ def check(record: dict, addon: Path) -> None:
     if inventory(addon) != record["addon"] or version(addon) != record["version"]:
         raise ValueError("Addon changed or incomplete")
     cli = Path(record["command"])
+    if "manifest" in record:
+        check_modules(cli, record["modules"])
     if digest(cli) != record["sha256"]:
         raise ValueError("Server command changed")
     output = subprocess.check_output([cli, "--version"], text=True, timeout=60).strip()
@@ -39,8 +60,13 @@ def check(record: dict, addon: Path) -> None:
 
 
 def record_for(cli: Path, addon: Path, name: str, expected: str) -> dict:
-    record = dict(command=str(cli.resolve(strict=True)), sha256=digest(cli), version=expected,
-                  identity=f"{name} {expected}", addon=inventory(addon))
+    record = {
+        "command": str(cli.resolve(strict=True)),
+        "sha256": digest(cli),
+        "version": expected,
+        "identity": f"{name} {expected}",
+        "addon": inventory(addon),
+    }
     check(record, addon)
     return record
 
@@ -51,7 +77,9 @@ def write(path: Path, value: object) -> None:
     tmp.replace(path)
 
 
-def switch(state: Path, live: Path, old: dict, new: dict, staged: Path, *, rollback: bool = False) -> None:
+def switch(
+    state: Path, live: Path, old: dict, new: dict, staged: Path, *, rollback: bool = False
+) -> None:
     backup = state / ("backup-" + uuid.uuid4().hex)
     history = old["history"] + [{"pair": old["pair"], "backup": backup.name}]
     target = {"pair": new, "history": old["history"][:-1] if rollback else history}
@@ -95,7 +123,9 @@ def manage(args: argparse.Namespace) -> None:
     if (profile / "Mod").resolve() != profile / "Mod":
         raise ValueError("Linked Mod directory")
     for other in (profile / "Mod").glob("*/package.xml"):
-        if other.parent != live and "FreeCADMCPAddonWorkbench" in other.read_text(encoding="utf-8", errors="ignore"):
+        if other.parent != live and "FreeCADMCPAddonWorkbench" in other.read_text(
+            encoding="utf-8", errors="ignore"
+        ):
             raise ValueError("Another FreeCADMCP workbench is installed")
     state.mkdir(exist_ok=True)
     lock = state / "writer.lock"
@@ -140,10 +170,30 @@ def manage(args: argparse.Namespace) -> None:
             subprocess.run(["uv", "venv", "--python", "3.12", str(env)], check=True)
             scripts = env / ("Scripts" if os.name == "nt" else "bin")
             suffix = ".exe" if os.name == "nt" else ""
-            subprocess.run(["uv", "pip", "install", "--python", scripts / ("python" + suffix),
-                            args.folder / wheel], check=True)
-            new = record_for(scripts / ("mcp-freecad" + suffix), staged, "mcp-freecad", data["version"])
-            new.update(manifest=args.sha256.lower(), commit=data["commit"])
+            subprocess.run(
+                [
+                    "uv",
+                    "pip",
+                    "install",
+                    "--python",
+                    scripts / ("python" + suffix),
+                    args.folder / wheel,
+                ],
+                check=True,
+            )
+            new = record_for(
+                scripts / ("mcp-freecad" + suffix), staged, "mcp-freecad", data["version"]
+            )
+            with zipfile.ZipFile(args.folder / wheel) as package:
+                modules = {
+                    name.removeprefix("freecad_mcp/"): hashlib.sha256(
+                        package.read(name)
+                    ).hexdigest()
+                    for name in package.namelist()
+                    if name.startswith("freecad_mcp/") and not name.endswith("/")
+                }
+            new.update(manifest=args.sha256.lower(), commit=data["commit"], modules=modules)
+            check_modules(Path(new["command"]), modules)
         switch(state, live, old, new, staged, rollback=args.action == "rollback")
         print("Pair installed. Configure the client with this absolute command:", new["command"])
     finally:

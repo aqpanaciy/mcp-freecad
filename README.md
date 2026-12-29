@@ -1,6 +1,6 @@
 # FreeCAD MCP
 
-<!-- mcp-name: io.github.aqpanaciy/freecad-mcp -->
+<!-- mcp-name: io.github.aqpanaciy/mcp-freecad -->
 
 [![Tests](https://github.com/aqpanaciy/mcp-freecad/actions/workflows/test.yml/badge.svg?branch=aqpanaciy)](https://github.com/aqpanaciy/mcp-freecad/actions/workflows/test.yml)
 [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Quick start](#quick-start) · [Tool index](#tool-index) · [Engineering examples](#engineering-examples)
