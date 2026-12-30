@@ -112,7 +112,7 @@ jobs:
           "FREECAD_USER_HOME=$env:RUNNER_TEMP/freecad-profile" >> $env:GITHUB_ENV
       - name: Check Windows paths, stdin, native FEM and document transactions
         if: matrix.version == '1.1.4'
-        run: uv run --locked pytest -q -ra tests/test_headless.py tests/test_headless_native.py tests/test_fem_properties.py tests/test_execute_rollback_native.py tests/test_spatial_comments_native.py
+        run: uv run --locked pytest -q -ra tests/test_headless.py tests/test_headless_native.py tests/test_fem_properties.py tests/test_execute_rollback_native.py tests/test_spatial_comments_native.py tests/test_requirements.py tests/test_requirements_native.py
       - name: Run full Windows suite including native FreeCAD checks
         if: matrix.version == '26.3'
         run: uv run --locked pytest -q -ra

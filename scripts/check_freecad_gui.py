@@ -515,6 +515,7 @@ async def check_features(call: Any, folder: Path, phase: str) -> None:
     import runpy
 
     cases = runpy.run_path(str(ROOT / "tests/native/feature_cases.py"))
+    drawings = runpy.run_path(str(ROOT / "tests/native/requirement_cases.py"))
     loop = asyncio.get_running_loop()
     read = phase == "readback"
     for case in cases["CASES"]:
@@ -534,9 +535,18 @@ async def check_features(call: Any, folder: Path, phase: str) -> None:
 
         try:
             await asyncio.to_thread(cases["exercise"], invoke, case, read)
-            if not read:
+            changed = read and case in drawings["TREES"]
+            if changed:
+                file = file.with_stem(case + "Changed")
+            if not read or changed:
                 await call("save_document_copy", doc_name=doc, path=str(file))
                 await call("export_step", doc_name=doc, obj_name="Body", path=str(file.with_suffix(".step")))
+            if changed or (not read and case == "Flange"):
+                for source in (file, file.with_suffix(".step")):
+                    rows = drawings["targets"](case, source == file, read)
+                    result = json.loads(await call("verify_requirements", path=str(source), requirements=rows))
+                    assert result["status"] == "accepted" and not result["warnings"]
+                    source.with_suffix(source.suffix + ".json").write_text(json.dumps(result, indent=2))
         finally:
             (folder / (case + "-" + phase + ".json")).write_text(json.dumps(log, indent=2))
             await call("close_document", doc_name=doc, discard_changes=True)
@@ -851,7 +861,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
             assert {"get_mass_properties", "inspect_shape", "measure_distance"} <= names
             files = {"validate_geometry", "open_document", "close_document", "save_document_copy",
                      "import_step", "export_step", "export_stl"}
-            files.update({"export_drawing_package", "verify_drawing_package"})
+            files.update({"export_drawing_package", "verify_drawing_package", "verify_requirements"})
             files.update({"start_beam_study", "inspect_beam_study", "cancel_beam_study"})
             files.update({"create_assembly", "inspect_assembly", "solve_assembly",
                           "set_assembly_joint", "replace_assembly_component"})
@@ -863,7 +873,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
             if restricted:
                 assert names.isdisjoint(files) and len(names) == 13
             else:
-                assert files <= names and len(names) == 64
+                assert files <= names and len(names) == 65
                 if phase == "trusted":
                     await check_beam(call, Path(env["FC_TEST_RUN"]))
                 await check_catalog(call, Path(env["FC_TEST_RUN"]), phase)

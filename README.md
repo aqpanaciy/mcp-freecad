@@ -19,7 +19,7 @@ Use a separate environment from upstream. Both distributions import `freecad_mcp
 
 | Current scope | Verified configuration |
 | --- | --- |
-| MCP interface | 64 tools in trusted mode, 13 in restricted mode, RPC protocol 21 |
+| MCP interface | 65 tools in trusted mode, 13 in restricted mode, RPC protocol 21 |
 | FreeCAD | Windows GUI and native checks on 26.3 and 1.1.4 |
 | External server | Python 3.12+, CI on 3.12 and 3.13, MCP SDK 1.x and 2.x |
 | End-to-end examples | Two plate revisions, a shaft assembly and a separate CalculiX beam study |
@@ -194,7 +194,7 @@ if the source of the package is uncertain.
 
 ## Tool index
 
-The trusted server registers these 64 tools. Check argument schemas in your
+The trusted server registers these 65 tools. Check argument schemas in your
 MCP client or see the [server source](src/freecad_mcp/server.py).
 
 | Task | Tools |
@@ -203,7 +203,7 @@ MCP client or see the [server source](src/freecad_mcp/server.py).
 | Documents | `list_documents`, `create_document`, `open_document`, `reload_document`, `save_document_copy`, `close_document` |
 | Objects and views | `get_objects`, `get_object`, `create_object`, `edit_object`, `delete_object`, `get_view` |
 | Measurement | `inspect_shape`, `measure_distance`, `get_mass_properties` |
-| Exchange and validation | `import_step`, `export_step`, `export_stl`, `validate_geometry` |
+| Exchange and validation | `import_step`, `export_step`, `export_stl`, `validate_geometry`, [`verify_requirements`](docs/requirements.md) |
 | [Named parameters](docs/named-parameters.md) | `create_named_parameters`, `get_named_parameters`, `update_named_parameters` |
 | Plate parameters | `create_plate_parameters`, `get_plate_parameters`, `update_plate_parameters` |
 | [Sketcher](docs/sketch-curves.md) | `create_sketch`, `create_plate_sketches`, `add_sketch_constraint`, `inspect_sketch` |

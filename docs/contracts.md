@@ -76,6 +76,7 @@ An em dash means there are no arguments in that column.
 | `update_plate_parameters` | Trusted | doc_name, values | — |
 | `validate_geometry` | Trusted | path, spec | timeout |
 | `verify_drawing_package` | Trusted | doc_name, revision, directory | — |
+| `verify_requirements` | Trusted | path, requirements | timeout |
 
 <!-- discovery -->
 

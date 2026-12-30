@@ -77,7 +77,7 @@ RESTRICTED_TOOLS = frozenset({
     "start_beam_study", "inspect_beam_study", "cancel_beam_study",
     "create_assembly", "inspect_assembly", "solve_assembly", "set_assembly_joint", "replace_assembly_component",
     "search_components", "insert_component", "audit_component_links",
-    "validate_geometry",
+    "validate_geometry", "verify_requirements",
     "create_part_design_plate", "inspect_body", "create_cube_body", "set_edge_finish", "set_part_design_feature", "capture_geometry_reference", "resolve_geometry_reference", "reassign_geometry_reference",
     "create_plate_sketches", "create_sketch", "add_sketch_constraint", "inspect_sketch",
     "create_named_parameters", "get_named_parameters", "update_named_parameters",
@@ -138,7 +138,7 @@ _heavy_limiter: anyio.lowlevel.RunVar[anyio.CapacityLimiter] = anyio.lowlevel.Ru
     "freecad_heavy_limiter"
 )
 _CONTROL_TOOLS = {"get_rpc_status", "get_task_status", "get_async_status"}
-_HEAVY_TOOLS = {"validate_geometry", "execute_code", "execute_code_headless", "run_fem_analysis"}
+_HEAVY_TOOLS = {"validate_geometry", "verify_requirements", "execute_code", "execute_code_headless", "run_fem_analysis"}
 
 
 def _tool_limiter(name: str) -> anyio.CapacityLimiter | None:
@@ -219,7 +219,7 @@ def tool(fn: Callable[..., ToolResponse | CallToolResult]) -> Callable[..., Tool
         # offload on both SDK versions so status and cancellation stay usable.
         call = functools.partial(wrapper, *args, **kwargs)
         limiter = _tool_limiter(fn.__name__)
-        if fn.__name__ in ("execute_code_headless", "validate_geometry"):
+        if fn.__name__ in ("execute_code_headless", "validate_geometry", "verify_requirements"):
             return await _run_headless_tool(call, limiter)
         return await anyio.to_thread.run_sync(call, limiter=limiter)
 
@@ -982,6 +982,30 @@ def _design(operation: str, doc_name: str, **options: Any) -> CallToolResult:
                   "error": f"{exc}. Check task and document state before retrying."}
     return CallToolResult(content=json_response(result), structuredContent=result,
                           isError=not result.get("success", False))
+
+
+@tool
+def verify_requirements(ctx: Context, path: str, requirements: list[dict[str, Any]],
+                        timeout: PositiveTimeout = 60) -> CallToolResult:
+    """Measure an absolute local project FCStd or STEP copy in a new FreeCADCmd process.
+
+    Trusted only. Rows require id, object ($model or FCStd Body name), frame (world),
+    quantity, unit, expected, tolerance and required. See docs/requirements.md for
+    selectors, relative tolerances and history probes. Only accepted passes.
+    """
+    from .requirements import verify
+    from .validation import checked_path
+    try:
+        if state.rpc_host not in ("localhost", "127.0.0.1", "::1"):
+            raise PermissionError("Verification requires a local FreeCAD connection.")
+        status = get_freecad_connection().get_rpc_status()
+        source = checked_path(path, status["access_policy"])
+        result = verify(source, requirements, state.freecadcmd, timeout)
+    except Exception as exc:
+        result = {"success": False, "status": "incomplete", "checks": [], "warnings": [],
+                  "code": "VERIFICATION_FAILED", "error": str(exc)}
+    return CallToolResult(content=json_response(result), structuredContent=result,
+                          isError=not result["success"])
 
 
 @tool
