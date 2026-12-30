@@ -162,6 +162,21 @@ def snapshot(doc: Any) -> dict[str, Any]:
     return dict(result, bindings=bindings, centers_mm=centers)
 
 
+def apply_values(doc: Any, before: dict | None, values: dict, formulas: dict) -> None:
+    table = doc.getObject(TABLE)
+    # Remove obsolete edges before adding new ones, including reversed dependencies.
+    previous = before["expressions"] if before else {}
+    for key, expr in previous.items():
+        if formulas.get(key) != expr:
+            table.setExpression("Dim" + key, None)
+    for key, value in values.items():
+        if key not in formulas and getattr(table, "Dim" + key).Value != value:
+            setattr(table, "Dim" + key, value)
+    for key, expr in formulas.items():
+        if previous.get(key) != expr:
+            table.setExpression("Dim" + key, native(expr))
+
+
 def recompute(doc: Any) -> None:
     doc.recompute()
     for obj in doc.Objects:
@@ -197,28 +212,21 @@ def parameters(doc: Any, operation: str, changes: dict[str, Any]) -> dict[str, A
             raise
         if before and values == before["values_mm"] and formulas == before["expressions"]:
             return dict(result, success=True, **before)
+        from rpc_server import named_parameters
+        dependent = named_parameters.check_plate_change(doc, values) if before else None
         doc.openTransaction("MCP plate parameters")
         try:
             if before is None:
                 create(doc)
-            table = doc.getObject(TABLE)
-            # Remove obsolete edges before adding new ones, including reversed dependencies.
-            previous = before["expressions"] if before else {}
-            for key, expr in previous.items():
-                if formulas.get(key) != expr:
-                    table.setExpression("Dim" + key, None)
-            for key, value in values.items():
-                if key not in formulas and getattr(table, "Dim" + key).Value != value:
-                    setattr(table, "Dim" + key, value)
-            for key, expr in formulas.items():
-                if previous.get(key) != expr:
-                    table.setExpression("Dim" + key, native(expr))
+            apply_values(doc, before, values, formulas)
             recompute(doc)
             after = snapshot(doc)
             if after["expressions"] != formulas or any(
                 not math.isclose(after["values_mm"][k], v, rel_tol=1e-10) for k, v in values.items()
             ):
                 raise ValueError("FreeCAD did not apply the requested values.")
+            if dependent is not None:
+                named_parameters.inspect(doc)
             doc.commitTransaction()
             if doc.HasPendingTransaction:
                 raise RuntimeError("Plate transaction did not finish.")
@@ -228,7 +236,9 @@ def parameters(doc: Any, operation: str, changes: dict[str, Any]) -> dict[str, A
                 doc.abortTransaction()
             doc.recompute()
             from rpc_server.sketches import restored
-            if not doc.HasPendingTransaction and (not doc.Objects if before is None else restored(before, snapshot(doc))):
+            if (not doc.HasPendingTransaction
+                    and (not doc.Objects if before is None else restored(before, snapshot(doc)))
+                    and (dependent is None or restored(dependent, named_parameters.inspect(doc)))):
                 result["mutation_outcome"] = "rolled_back"
             raise
         changed = [TABLE]

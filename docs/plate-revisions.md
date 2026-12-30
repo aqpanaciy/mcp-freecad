@@ -1,6 +1,6 @@
 # Release a four-hole plate
 
-The FC-14 client uses the existing trusted MCP tools and RPC 17. Start FreeCAD with the addon and a permitted project root. Use the client from this checkout. See the [request schema](../examples/plates/plate.schema.json), [first request](../examples/plates/R03.json) and [width change](../examples/plates/R04.json).
+The FC-14 client uses the existing trusted MCP tools and works with the current RPC 18 pair. Start FreeCAD with the addon and a permitted project root. Use the client from this checkout. See the [request schema](../examples/plates/plate.schema.json), [first request](../examples/plates/R03.json) and [width change](../examples/plates/R04.json).
 
 ## Run the two examples
 

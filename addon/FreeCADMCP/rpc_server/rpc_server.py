@@ -734,6 +734,24 @@ class FreeCADRPC:
 
         return self._dispatch_gui(apply, operation_name="sketch_operation")
 
+    def named_parameters(self, operation: str, doc_name: str, values: dict[str, Any]) -> dict[str, Any]:
+        self._require_method("named_parameters")
+        from rpc_server.named_parameters import named_parameters
+
+        def apply() -> dict[str, Any]:
+            doc = FreeCAD.listDocuments().get(doc_name)
+            if doc is None:
+                return {"success": False, "code": "DOCUMENT_NOT_FOUND", "error": doc_name,
+                        "mutation_outcome": "not_started"}
+            if operation != "read" and any(
+                FreeCADGui.getDocument(name).getInEdit() is not None for name in FreeCAD.listDocuments()
+            ):
+                return {"success": False, "code": "ACTIVE_EDIT", "error": "Finish the active edit first.",
+                        "mutation_outcome": "not_started"}
+            return named_parameters(doc, operation, values)
+
+        return self._dispatch_gui(apply, operation_name="named_parameters")
+
     def plate_parameters(self, operation: str, doc_name: str, values: dict[str, Any]) -> dict[str, Any]:
         self._require_method("plate_parameters")
         from rpc_server.parameters import parameters

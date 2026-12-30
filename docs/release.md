@@ -74,9 +74,9 @@ Keep the entire `.mcp-freecad` directory, including old environments.
    from the same shell with `& "$bin/FreeCAD.exe"`. Start RPC manually,
    enable Auto-Start Server and restart FreeCAD to check it again.
 3. Restart the client. Call `get_rpc_status` and `list_documents`. Check
-   addon version, protocol 17, ready GUI, trusted mode, authentication,
+   addon version, protocol 17 for the FC-13 candidate (18 on FC-15), ready GUI, trusted mode, authentication,
    loopback only and the exact roots. The protocol alone cannot distinguish
-   the two fork releases. For restricted trials use the
+   all fork builds. Verify the commit in the installed pair. For restricted trials use the
    [two-sided configuration](restricted-mode.md), expect 13 tools and switch
    back to trusted mode before P1.
 4. Either run the [P1 request through your agent](../README.md#engineering-examples)

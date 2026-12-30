@@ -116,6 +116,17 @@ def test_native_parameters(tmp_path: Path) -> None:
         assert f"NATIVE_PARAMETERS_OK {phase}" in result["output"], result
 
 
+def test_native_named_parameters(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    scenario = root / "tests/native/named_scenario.py"
+    for phase in ("write", "read"):
+        options = {"ADDON_PATH": str(root / "addon/FreeCADMCP"), "OUTPUT_DIR": str(tmp_path), "PHASE": phase}
+        code = f"import runpy; runpy.run_path({str(scenario)!r}, init_globals={options!r})"
+        result = run_headless(code, 60, COMMAND)
+        assert result["success"], result
+        assert f"NAMED_OK {phase}" in result["output"], result
+
+
 def test_native_sketches(tmp_path: Path) -> None:
     root = Path(__file__).resolve().parents[1]
     scenario = root / "tests/native/sketch_scenario.py"

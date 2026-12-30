@@ -11,7 +11,7 @@ from test_rpc_concurrency import running_server
 from test_rpc_handlers import rpc_module  # noqa: F401
 
 
-@pytest.mark.parametrize("protocol", [16, 18, "17", None, True])
+@pytest.mark.parametrize("protocol", [16, 19, "17", None, True])
 def test_protocol(protocol):
     calls = []
     listener = SimpleNamespace(get_rpc_status=lambda: {"protocol_version": protocol},

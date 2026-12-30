@@ -231,6 +231,94 @@ async def check_catalog(call: Any, folder: Path, phase: str) -> None:
     (folder / f"catalog-{phase}.json").write_text(json.dumps(history, indent=2))
 
 
+async def check_named(call: Any, folder: Path, phase: str) -> None:
+    history = []
+    path = str(folder / "allowed" / "NamedPlate.FCStd")
+
+    async def invoke(tool: str, **args: Any) -> dict:
+        value = json.loads(await call(tool, **args))
+        history.append(value)
+        return value
+
+    if phase == "trusted":
+        doc, other = "NamedPlate", "NamedOther"
+        await call("create_document", name=doc)
+        await call("create_document", name=other)
+        await invoke("create_cube_body", doc_name=other, side_mm=20)
+        await invoke(
+            "create_part_design_plate", doc_name=doc, values=dict(L=150, W=90, T=12, D=8, E=15)
+        )
+        defs = {
+            k: {"dimension": "length", "value": v}
+            for k, v in {
+                "Span": "15 cm",
+                "Margin": "5 mm",
+                "Clear": "=Span-Margin",
+                "Half": "=Clear/2",
+            }.items()
+        }
+        independent = await invoke("create_named_parameters", doc_name=other, definitions=defs)
+        defs.update(
+            X2={"dimension": "length", "value": "=L-E"},
+            Y2={"dimension": "length", "value": "=W-E"},
+            A={"dimension": "area", "value": "=L*W"},
+        )
+        initial = await invoke(
+            "create_named_parameters", doc_name=doc, definitions=defs, bind_plate=True
+        )
+        assert independent["parameters"]["Span"]["id"] != initial["parameters"]["Span"]["id"]
+        await invoke(
+            "update_named_parameters", doc_name=other, values={"Span": "0.2 m", "Margin": "1 cm"}
+        )
+        rows = (await invoke("get_named_parameters", doc_name=other))["parameters"]
+        assert rows["Clear"]["value"] == 190 and rows["Half"]["value"] == 95
+        assert (await invoke("get_named_parameters", doc_name=doc))["parameters"] == initial[
+            "parameters"
+        ]
+        for values, reason in [
+            ({"W": 110, "T": 0}, "positive"),
+            ({"Clear": "=Half"}, "Cycle"),
+            ({"Half": "=Span/0"}, "zero"),
+            ({"Half": "=Unknown"}, "Missing"),
+        ]:
+            result = await invoke(
+                "update_named_parameters", doc_name=doc, values=values, error=True
+            )
+            assert result["mutation_outcome"] == "not_started" and reason in result["error"]
+        rename = await invoke(
+            "update_named_parameters",
+            doc_name=doc,
+            values={"W": 110},
+            rename={"Span": "Other"},
+            error=True,
+        )
+        assert rename["mutation_outcome"] == "not_started"
+        assert (await invoke("get_named_parameters", doc_name=doc))["parameters"] == initial[
+            "parameters"
+        ]
+        used = await invoke("update_named_parameters", doc_name=other, remove=["Span"], error=True)
+        assert "Clear" in used["consumers"]
+        await invoke("update_named_parameters", doc_name=doc, values={"W": "11 cm"})
+        await call("save_document_copy", doc_name=doc, path=path)
+        await call("close_document", doc_name=other, discard_changes=True)
+    else:
+        doc = (await invoke("open_document", path=path))["document_name"]
+    state = await invoke("get_named_parameters", doc_name=doc)
+    rows = state["parameters"]
+    assert [rows[k]["value"] for k in ("X2", "Y2", "A")] == [135, 95, 16500]
+    assert math.isclose(state["plate"]["volume_mm3"], (150 * 110 - math.pi * 64) * 12)
+    assert sorted(h["center_mm"] for h in state["plate"]["holes"]) == [
+        [15, 15],
+        [15, 95],
+        [135, 15],
+        [135, 95],
+    ]
+    if phase == "readback":
+        assert rows == json.loads((folder / "named-trusted.json").read_bytes())[-1]["parameters"]
+    await call("close_document", doc_name=doc, discard_changes=True)
+    (folder / ("named-" + phase + ".json")).write_text(json.dumps(history, indent=2))
+
+
 async def check_design(call: Any, folder: Path, phase: str) -> None:
     root = folder / "allowed"
     history = []
@@ -519,7 +607,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                 text = "\n".join(getattr(c, "text", "") for c in reply.content)
                 print(tool, text, flush=True)
                 assert bool(reply.model_dump(by_alias=True)["isError"]) == error, text
-                if tool.endswith(("_beam_study", "_drawing_package")) or "sketch" in tool or tool.endswith("_plate_parameters") or tool in {
+                if tool.endswith(("_beam_study", "_drawing_package")) or "sketch" in tool or tool.endswith(("_plate_parameters", "_named_parameters")) or tool in {
                     "get_mass_properties", "inspect_shape", "measure_distance", "create_part_design_plate",
                     "create_assembly", "inspect_assembly", "solve_assembly", "set_assembly_joint",
                     "replace_assembly_component", "search_components", "insert_component", "audit_component_links",
@@ -547,15 +635,17 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
             files.update({"search_components", "insert_component", "audit_component_links"})
             files.update({"create_part_design_plate", "inspect_body", "create_cube_body", "set_edge_finish"})
             files.update({"create_plate_sketches", "inspect_sketch", "create_sketch", "add_sketch_constraint"})
+            files.update({"get_named_parameters", "create_named_parameters", "update_named_parameters"})
             files.update({"get_plate_parameters", "create_plate_parameters", "update_plate_parameters"})
             if restricted:
-                assert names.isdisjoint(files)
+                assert names.isdisjoint(files) and len(names) == 13
             else:
-                assert files <= names
+                assert files <= names and len(names) == 60
                 if phase == "trusted":
                     await check_beam(call, Path(env["FC_TEST_RUN"]))
                 await check_catalog(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_assembly(call, Path(env["FC_TEST_RUN"]), phase)
+                await check_named(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_design(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_exchange(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_parameters(call, Path(env["FC_TEST_RUN"]), phase)

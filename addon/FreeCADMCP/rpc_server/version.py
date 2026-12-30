@@ -30,4 +30,5 @@ __version__ = _read_version()
 # Protocol 15 adds native assembly operations.
 # Protocol 16 adds cantilever studies.
 # Protocol 17 adds revision-bound TechDraw packages.
-PROTOCOL_VERSION = 17
+# Protocol 18 adds document-scoped named parameters.
+PROTOCOL_VERSION = 18

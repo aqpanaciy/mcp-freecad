@@ -1,4 +1,4 @@
-# Tool contracts for RPC 17
+# Tool contracts for RPC 18
 
 [Quick start](../README.md) · [Examples and result formats](tools.md) · [Restricted mode](restricted-mode.md)
 
@@ -19,6 +19,7 @@ An em dash means there are no arguments in that column.
 | `create_assembly` | Trusted | doc_name, shaft, offsets_mm | — |
 | `create_cube_body` | Trusted | doc_name | side_mm |
 | `create_document` | Both | name | — |
+| `create_named_parameters` | Trusted | doc_name, definitions | bind_plate |
 | `create_object` | Both | doc_name, obj_type, obj_name | analysis_name, obj_properties, include_screenshot, view_name |
 | `create_part_design_plate` | Trusted | doc_name | values |
 | `create_plate_parameters` | Trusted | doc_name | values |
@@ -37,6 +38,7 @@ An em dash means there are no arguments in that column.
 | `get_async_status` | Trusted | — | job_id |
 | `get_current_selection_anchor` | Trusted | doc_name | — |
 | `get_mass_properties` | Both | doc_name, obj_name | density_kg_m3, frame |
+| `get_named_parameters` | Trusted | doc_name | — |
 | `get_object` | Both | doc_name, obj_name | include_screenshot, view_name |
 | `get_objects` | Both | doc_name | include_screenshot, view_name |
 | `get_parts_list` | Trusted | — | — |
@@ -66,6 +68,7 @@ An em dash means there are no arguments in that column.
 | `set_edge_finish` | Trusted | doc_name, body, kind, size_mm | edge_index |
 | `solve_assembly` | Trusted | doc_name | — |
 | `start_beam_study` | Trusted | doc_name, obj_name, output_dir, load | young_mpa, poisson, fixed_face, refinement |
+| `update_named_parameters` | Trusted | doc_name | values, add, remove, rename |
 | `update_plate_parameters` | Trusted | doc_name, values | — |
 | `validate_geometry` | Trusted | path, spec | timeout |
 | `verify_drawing_package` | Trusted | doc_name, revision, directory | — |
@@ -92,6 +95,7 @@ following rules apply to every tool in the corresponding README group.
 | Objects and views | Use FreeCAD property units and image dimensions in pixels. Inspect per-property errors, missing objects and unavailable views. |
 | Measurement | Choose local or world coordinates where supported. Empty or invalid shapes, unsupported frames and nonpositive densities fail. Missing density leaves mass unset. |
 | Exchange and validation | STEP and STL represent geometry. STL coordinates are in mm. Check file creation, import errors, solid count and each validation metric. A failed subprocess does not establish validity. |
+| [Named parameters](named-parameters.md) | Lengths in mm, angles in deg, areas in mm² and dimensionless scalars. Check named references, dimensions, cycles, divisors, consumers and mutation_outcome. |
 | Plate parameters | L, W, T, D, E mean length, width, thickness, diameter and inset in mm. Check units, cyclic references and invalid clearances. |
 | Sketcher | Supply geometry in the sketch plane and dimensional constraint values in mm. Check solver state, degrees of freedom and open or conflicting profiles. |
 | Part Design | A managed plate requires an empty document. Check Tip, recompute and solid count. A bad edge index or excessive finish radius can fail the operation. |

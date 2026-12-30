@@ -80,6 +80,7 @@ RESTRICTED_TOOLS = frozenset({
     "validate_geometry",
     "create_part_design_plate", "inspect_body", "create_cube_body", "set_edge_finish",
     "create_plate_sketches", "create_sketch", "add_sketch_constraint", "inspect_sketch",
+    "create_named_parameters", "get_named_parameters", "update_named_parameters",
     "create_plate_parameters", "get_plate_parameters", "update_plate_parameters",
     "open_document", "save_document_copy", "close_document", "import_step", "export_step", "export_stl",
     "execute_code", "execute_code_async", "execute_code_headless",
@@ -1088,6 +1089,48 @@ def inspect_sketch(ctx: Context, doc_name: str, name: str,
     Solver conflict numbers start at one. Use require_closed=false for unfinished profiles.
     """
     return _sketch("inspect", doc_name, name=name, require_closed=require_closed)
+
+
+def _named(operation: str, doc_name: str, values: dict[str, Any]) -> CallToolResult:
+    try:
+        result = get_freecad_connection().named_parameters(operation, doc_name, values)
+    except Exception as exc:
+        result = {"success": False, "code": "PARAMETER_RPC_FAILED", "mutation_outcome": "partial_or_unknown",
+                  "error": f"{exc}. Check task and document state before retrying."}
+    return CallToolResult(content=json_response(result), structuredContent=result,
+                          isError=not result.get("success", False))
+
+
+@tool
+def create_named_parameters(ctx: Context, doc_name: str, definitions: dict[str, dict[str, Any]],
+                            bind_plate: bool = False) -> CallToolResult:
+    """Create one named VarSet in an existing document. Each definition has dimension
+    (length, angle, area or scalar), value (quantity or =expression), optional positive
+    and source. Set bind_plate to expose existing PlateParams L, W, T, D, E.
+    """
+    return _named("create", doc_name, {"definitions": definitions, "bind_plate": bind_plate})
+
+
+@tool
+def get_named_parameters(ctx: Context, doc_name: str) -> CallToolResult:
+    """Read stable IDs, units, computed values, original expressions and dependencies."""
+    return _named("read", doc_name, {})
+
+
+@tool
+def update_named_parameters(ctx: Context, doc_name: str,
+                            values: dict[str, StrictStr | StrictFloat] | None = None,
+                            add: dict[str, dict[str, Any]] | None = None,
+                            remove: list[str] | None = None,
+                            rename: dict[str, str] | None = None) -> CallToolResult:
+    """Apply one undoable batch of values, new definitions and unused names to remove.
+    Expressions start with = and support names, numbers, parentheses and + - * /.
+    Renaming is unsupported. Read back the graph after a reported failure.
+    """
+    options: dict[str, Any] = {"values": values or {}, "add": add or {}, "remove": remove or []}
+    if rename is not None:
+        options["rename"] = rename
+    return _named("update", doc_name, options)
 
 
 def _parameters(operation: str, doc_name: str, values: dict[str, Any]) -> CallToolResult:
