@@ -26,9 +26,11 @@ An em dash means there are no arguments in that column.
 | `create_plate_parameters` | Trusted | doc_name | values |
 | `create_plate_sketches` | Trusted | doc_name | plane |
 | `create_sketch` | Trusted | doc_name, name | plane, lines, circles, construction, arcs, ellipses, bsplines, offset_mm, require_closed |
+| `create_spatial_assembly` | Trusted | doc_name, nodes | catalog_dir |
 | `create_spatial_comment` | Trusted | doc_name, text | anchor, kind, author, thread_id, capture_thumbnail, include_screenshot, view_name |
 | `delete_object` | Both | doc_name, obj_name | include_screenshot, view_name |
 | `delete_spatial_comment` | Trusted | doc_name, comment_id | — |
+| `drive_spatial_assembly` | Trusted | doc_name, drives | position_mm, rotation |
 | `edit_object` | Both | doc_name, obj_name, obj_properties | include_screenshot, view_name |
 | `execute_code` | Trusted | code | include_screenshot, view_name, timeout, rollback |
 | `execute_code_async` | Trusted | code | — |

@@ -189,6 +189,16 @@ def test_native_assembly(tmp_path: Path) -> None:
         assert f"ASSEMBLY_OK {phase}" in result["output"], result
 
 
+def test_native_spatial(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    scenario = root / "tests/native/spatial_cases.py"
+    for phase in ("create", "read"):
+        options = dict(ADDON_PATH=str(root / "addon/FreeCADMCP"), OUTPUT_DIR=str(tmp_path), PHASE=phase)
+        code = f"import runpy; runpy.run_path({str(scenario)!r}, init_globals={options!r})"
+        result = run_headless(code, 100, COMMAND)
+        assert result["success"] and f"SPATIAL_OK {phase}" in result["output"], result
+
+
 def test_catalog_publication(tmp_path: Path) -> None:
     root = Path(__file__).resolve().parents[1]
     scenario = root / "tests/native/catalog_publication.py"

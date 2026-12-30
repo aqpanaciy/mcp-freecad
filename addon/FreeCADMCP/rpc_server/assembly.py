@@ -238,6 +238,10 @@ def snapshot(doc: Any, objects: dict) -> tuple:
 def assembly_operation(app: Any, gui: Any, roots: tuple[Path, ...], operation: str, opts: dict) -> dict:
     result = dict(success=False, mutation_outcome="not_started")
     try:
+        doc = app.listDocuments()[opts["doc_name"]]
+        if operation in ("spatial_create", "spatial_drive") or hasattr(doc.getObject("SpatialRoot"), "SpatialRecipe"):
+            from rpc_server.spatial import execute
+            return execute(app, gui, roots, operation, opts)
         import Assembly  # noqa: F401
         docs = app.listDocuments()
         doc = docs[opts["doc_name"]]

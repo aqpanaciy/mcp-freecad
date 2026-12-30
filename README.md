@@ -19,7 +19,7 @@ Use a separate environment from upstream. Both distributions import `freecad_mcp
 
 | Current scope | Verified configuration |
 | --- | --- |
-| MCP interface | 65 tools in trusted mode, 13 in restricted mode, RPC protocol 21 |
+| MCP interface | 67 tools in trusted mode, 13 in restricted mode, RPC protocol 21 |
 | FreeCAD | Windows GUI and native checks on 26.3 and 1.1.4 |
 | External server | Python 3.12+, CI on 3.12 and 3.13, MCP SDK 1.x and 2.x |
 | End-to-end examples | Two plate revisions, a shaft assembly and a separate CalculiX beam study |
@@ -48,6 +48,7 @@ Use a separate environment from upstream. Both distributions import `freecad_mcp
 | [FC-18](docs/geometry-references.md) | Preserve named geometric selections across rebuilds | Local and world geometry, ambiguity checks, confirmed replacements and change history |
 | [FC-19](docs/requirements.md) | Verify FCStd and STEP against user requirements | Independent measurements, tolerances and native history checks |
 | [FC-20](docs/catalog.md) | Publish and search local fasteners, bearings and profiles | Exact size filters, immutable revisions and portable component links |
+| [FC-21](docs/spatial-assembly.md) | Build and drive spatial assembly trees | Fixed, revolute and slider joints, subassemblies, pair checks and two BOM views |
 
 ## Quick start
 
@@ -196,7 +197,7 @@ if the source of the package is uncertain.
 
 ## Tool index
 
-The trusted server registers these 65 tools. Check argument schemas in your
+The trusted server registers these 67 tools. Check argument schemas in your
 MCP client or see the [server source](src/freecad_mcp/server.py).
 
 | Task | Tools |
@@ -212,7 +213,7 @@ MCP client or see the [server source](src/freecad_mcp/server.py).
 | [Geometry references](docs/geometry-references.md) | `capture_geometry_reference`, `resolve_geometry_reference`, `reassign_geometry_reference` |
 | [Part Design](docs/part-design.md) | `set_part_design_feature`, `create_part_design_plate`, `create_cube_body`, `inspect_body`, `set_edge_finish` |
 | [Parts and catalogs](docs/catalog.md) | `get_parts_list`, `insert_part_from_library`, `search_components`, `insert_component`, `audit_component_links` |
-| Assembly | `create_assembly`, `inspect_assembly`, `solve_assembly`, `set_assembly_joint`, `replace_assembly_component` |
+| Assembly | `create_assembly`, `create_spatial_assembly`, `drive_spatial_assembly`, `inspect_assembly`, `solve_assembly`, `set_assembly_joint`, `replace_assembly_component` |
 | FEM | `run_fem_analysis`, `start_beam_study`, `inspect_beam_study`, `cancel_beam_study` |
 | Drawings | `export_drawing_package`, `verify_drawing_package` |
 | Spatial review | `get_current_selection_anchor`, `create_spatial_comment`, `list_spatial_comments`, `propose_spatial_comment_resolution`, `delete_spatial_comment` |

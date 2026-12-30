@@ -29,6 +29,7 @@ def test_cli_discovers_document_tools_without_freecad() -> None:
     assert {"start_beam_study", "inspect_beam_study", "cancel_beam_study"} <= names
     assert {"create_assembly", "inspect_assembly", "solve_assembly",
             "set_assembly_joint", "replace_assembly_component"} <= names
+    assert {"create_spatial_assembly", "drive_spatial_assembly"} <= names
     assert {"search_components", "insert_component", "audit_component_links"} <= names
     assert {"validate_geometry", "verify_requirements"} <= names
     assert {"create_part_design_plate", "inspect_body", "create_cube_body", "set_edge_finish", "set_part_design_feature", "capture_geometry_reference", "resolve_geometry_reference", "reassign_geometry_reference"} <= names

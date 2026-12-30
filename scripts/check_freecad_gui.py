@@ -843,6 +843,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                 if tool.endswith(("_beam_study", "_drawing_package")) or "sketch" in tool or tool.endswith(("_plate_parameters", "_named_parameters")) or tool in {
                     "get_mass_properties", "inspect_shape", "measure_distance", "create_part_design_plate",
                     "create_assembly", "inspect_assembly", "solve_assembly", "set_assembly_joint",
+                    "create_spatial_assembly", "drive_spatial_assembly",
                     "replace_assembly_component", "search_components", "insert_component", "audit_component_links",
                     "inspect_body", "create_cube_body", "set_edge_finish", "set_part_design_feature", "capture_geometry_reference", "resolve_geometry_reference", "reassign_geometry_reference", "validate_geometry",
                 }:
@@ -866,6 +867,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
             files.update({"create_assembly", "inspect_assembly", "solve_assembly",
                           "set_assembly_joint", "replace_assembly_component"})
             files.update({"search_components", "insert_component", "audit_component_links"})
+            files.update({"create_spatial_assembly", "drive_spatial_assembly"})
             files.update({"create_part_design_plate", "inspect_body", "create_cube_body", "set_edge_finish", "set_part_design_feature", "capture_geometry_reference", "resolve_geometry_reference", "reassign_geometry_reference"})
             files.update({"create_plate_sketches", "inspect_sketch", "create_sketch", "add_sketch_constraint"})
             files.update({"get_named_parameters", "create_named_parameters", "update_named_parameters"})
@@ -873,11 +875,13 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
             if restricted:
                 assert names.isdisjoint(files) and len(names) == 13
             else:
-                assert files <= names and len(names) == 65
+                assert files <= names and len(names) == 67
                 if phase == "trusted":
                     await check_beam(call, Path(env["FC_TEST_RUN"]))
                 await check_catalog(call, Path(env["FC_TEST_RUN"]), phase)
                 import runpy
+                spatial = runpy.run_path(str(ROOT / "tests/native/spatial_cases.py"))
+                await spatial["exercise"](call, Path(env["FC_TEST_RUN"]), phase)
                 extended = runpy.run_path(str(ROOT / "tests/native/catalog_extended.py"))
                 await extended["exercise"](call, Path(env["FC_TEST_RUN"]), phase)
                 await check_assembly(call, Path(env["FC_TEST_RUN"]), phase)
@@ -1068,10 +1072,17 @@ def main() -> None:
     base = allowed / "original20"
     base.mkdir()
     extended["publish"](binary / "FreeCADCmd.exe", env, base / "catalog", False)
+    spatial = ROOT / "tests/native/spatial_cases.py"
+    original = allowed / "original21"
+    original.mkdir()
+    script = f"import runpy; p=runpy.run_path({str(spatial)!r}); p['prepare'](p['Path']({str(original / 'catalog')!r}))"
+    subprocess.run([binary / "FreeCADCmd.exe", "-c", script], env=env, stdin=subprocess.DEVNULL,
+                   check=True, timeout=90)
     for phase in ("install", "trusted", "readback", "restricted"):
         if phase == "readback":
             extended["publish"](binary / "FreeCADCmd.exe", env, base / "catalog", True)
             base.rename(allowed / "moved20")
+            original.rename(allowed / "moved21")
         desktop(binary, folder, phase, env)
     env["FREECAD_MCP_RESTRICTED"] = "0"
     asyncio.run(exercise(binary / "FreeCADCmd.exe", "offline", env))

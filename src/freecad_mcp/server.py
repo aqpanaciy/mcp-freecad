@@ -76,6 +76,7 @@ RESTRICTED_TOOLS = frozenset({
     "export_drawing_package", "verify_drawing_package",
     "start_beam_study", "inspect_beam_study", "cancel_beam_study",
     "create_assembly", "inspect_assembly", "solve_assembly", "set_assembly_joint", "replace_assembly_component",
+    "create_spatial_assembly", "drive_spatial_assembly",
     "search_components", "insert_component", "audit_component_links",
     "validate_geometry", "verify_requirements",
     "create_part_design_plate", "inspect_body", "create_cube_body", "set_edge_finish", "set_part_design_feature", "capture_geometry_reference", "resolve_geometry_reference", "reassign_geometry_reference",
@@ -899,6 +900,29 @@ def _assembly(operation: str, **options: Any) -> CallToolResult:
 
 
 @tool
+def create_spatial_assembly(ctx: Context, doc_name: str, nodes: list[dict[str, Any]],
+                            catalog_dir: str | None = None) -> CallToolResult:
+    """Build a rooted tree in an empty document. Nodes specify name, parent, joint
+    (Fixed, Revolute or Slider), local position_mm, rotation [x,y,z,deg] and
+    either a module label or a part (catalog pin or embedded plate/round).
+    List parents before children. See docs/spatial-assembly.md.
+    """
+    return _assembly("spatial_create", doc_name=doc_name, nodes=nodes, catalog_dir=catalog_dir)
+
+
+@tool
+def drive_spatial_assembly(ctx: Context, doc_name: str, drives: list[dict[str, Any]],
+                           position_mm: list[StrictFloat] | None = None,
+                           rotation: list[StrictFloat] | None = None) -> CallToolResult:
+    """Set absolute root pose and/or local joint values in one transaction.
+    Each drive needs id, joint (node name) and rotation_deg or translation_mm.
+    Pass [] for a rigid move. Conflicting drives and penetrations are rejected.
+    """
+    return _assembly("spatial_drive", doc_name=doc_name, drives=drives,
+                     position_mm=position_mm, rotation=rotation)
+
+
+@tool
 def create_assembly(ctx: Context, doc_name: str, shaft: str, offsets_mm: dict[str, StrictFloat]) -> CallToolResult:
     """Group FC-08 solids into a native Assembly. Ground the shaft at the origin along +Z.
     Map every other internal object name to its axial offset from the shaft base in mm.
@@ -909,15 +933,16 @@ def create_assembly(ctx: Context, doc_name: str, shaft: str, offsets_mm: dict[st
 
 @tool
 def inspect_assembly(ctx: Context, doc_name: str) -> CallToolResult:
-    """Read managed instances, joints, degrees of freedom, world-space pairs and BOM (JSON and CSV).
-    Read-only: solver.return_code is null. Check interference_free and joint enablement.
+    """Read instances, joints, degrees of freedom, world-space pairs and the flat BOM.
+    Spatial assemblies add bom_tree. Native shaft assemblies add bom_csv.
+    Read-only: solver.return_code is null. Check interference_free.
     """
     return _assembly("inspect", doc_name=doc_name)
 
 
 @tool
 def solve_assembly(ctx: Context, doc_name: str) -> CallToolResult:
-    """Solve native shaft assembly joints, recompute and check all solid pairs. May move components."""
+    """Solve native shaft joints or the stored spatial tree and recompute all solid pairs. May move components."""
     return _assembly("solve", doc_name=doc_name)
 
 
@@ -934,7 +959,7 @@ def set_assembly_joint(ctx: Context, doc_name: str, component: str, enabled: boo
 @tool
 def replace_assembly_component(ctx: Context, doc_name: str, component: str, catalog_dir: str,
                                sku: str, revision: str, sha256: str) -> CallToolResult:
-    """Replace one named instance with a compatible pinned FC-08 catalog solid. Preserve ID and mates."""
+    """Replace a compatible catalog instance. Use the node name for a spatial tree. Preserve ID and mates."""
     return _assembly("replace", doc_name=doc_name, component=component, catalog_dir=catalog_dir,
                      sku=sku, revision=revision, sha256=sha256)
 
