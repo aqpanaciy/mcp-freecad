@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Four-hole plate request",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "family",
+    "product",
+    "revision",
+    "parent",
+    "unit",
+    "spec_mm",
+    "tolerances",
+    "formats"
+  ],
+  "properties": {
+    "schema": {
+      "const": "plate/1"
+    },
+    "family": {
+      "const": "four-hole-plate"
+    },
+    "product": {
+      "$ref": "#/$defs/id"
+    },
+    "revision": {
+      "$ref": "#/$defs/id"
+    },
+    "parent": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "unit": {
+      "const": "mm"
+    },
+    "spec_mm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "L",
+        "W",
+        "T",
+        "D",
+        "E"
+      ],
+      "properties": {
+        "L": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "W": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "T": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "D": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "E": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "tolerances": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "linear_mm",
+        "volume_relative"
+      ],
+      "properties": {
+        "linear_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "volume_relative": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "formats": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "FCStd",
+          "STEP"
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+      "not": {
+        "pattern": "^([cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][0-9]|[lL][pP][tT][0-9])$"
+      }
+    }
+  }
+}

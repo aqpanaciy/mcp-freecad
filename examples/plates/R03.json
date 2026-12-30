@@ -1,0 +1,23 @@
+{
+  "schema": "plate/1",
+  "family": "four-hole-plate",
+  "product": "BRKT-07",
+  "revision": "R03",
+  "parent": null,
+  "unit": "mm",
+  "spec_mm": {
+    "L": 150,
+    "W": 90,
+    "T": 12,
+    "D": 8,
+    "E": 15
+  },
+  "tolerances": {
+    "linear_mm": 0.001,
+    "volume_relative": 0.00001
+  },
+  "formats": [
+    "FCStd",
+    "STEP"
+  ]
+}

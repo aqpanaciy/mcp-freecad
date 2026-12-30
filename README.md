@@ -12,7 +12,7 @@ application. A separate Python server exposes them to the MCP client.
 
 This is the [aqpanaciy fork](https://github.com/aqpanaciy/mcp-freecad) of
 [neka-nat/freecad-mcp](https://github.com/neka-nat/freecad-mcp). The default
-branch, `aqpanaciy`, includes engineering milestones FC-01 through FC-12.
+branch, `aqpanaciy`, includes engineering milestones FC-01 through FC-14.
 **Install both components from the same checkout.** The FC-13 candidate uses the package and command `mcp-freecad` (1.0.0rc1),
 release 1.0.0-rc.1 and RPC 17. See the [installation and rollback guide](docs/release.md).
 Use a separate environment from upstream. Both distributions import `freecad_mcp`.
@@ -40,6 +40,8 @@ Use a separate environment from upstream. Both distributions import `freecad_mcp
 | [FC-10](https://github.com/aqpanaciy/mcp-freecad/issues/10) | Start, poll or cancel a CalculiX study and detect stale results | Cantilever benchmark with mesh refinement, reaction and load scaling checks |
 | [FC-11](https://github.com/aqpanaciy/mcp-freecad/issues/11) | Export and verify TechDraw sheets, PDF, SVG, plate DXF and assembly BOM | Fixed P1, P2 and A1 templates. Re-export after a change |
 | [FC-12](https://github.com/aqpanaciy/mcp-freecad/issues/12) | Run structured jobs over MCP and verify a portable delivery | Revision links, file hashes, call history and checkpoints for supported recovery cases |
+| [FC-13](docs/release.md) | Install a matched server and addon | Checksum verification, paired upgrades and rollback |
+| [FC-14](docs/plate-revisions.md) | Release a four-hole plate under user-defined product and revision IDs | Select FCStd and/or STEP, update a copy of the parent tree and verify the chain offline |
 
 ## Quick start
 
@@ -145,7 +147,10 @@ The packaged delivery client and drawing templates have a narrower scope.
 
 ### Reproduce a structured job
 
-FC-12 is a Python client of the existing MCP tools. It accepts structured JSON.
+For custom dimensions and revision IDs, use the [versioned plate workflow](docs/plate-revisions.md)
+from this checkout. The published FC-13 candidate predates this client feature.
+
+The original FC-12 client also accepts the following legacy JSON requests.
 An agent or a person must supply the dimensions and resolve missing information
 before running the job. A free-text description alone is insufficient.
 

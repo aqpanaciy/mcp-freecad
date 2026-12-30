@@ -1,0 +1,157 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Plate release manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "family",
+    "product",
+    "revision",
+    "parent",
+    "files",
+    "measurements",
+    "agent",
+    "elapsed_s",
+    "calls",
+    "mutation_retries",
+    "resumes"
+  ],
+  "properties": {
+    "schema": {
+      "const": "release/1"
+    },
+    "family": {
+      "const": "four-hole-plate"
+    },
+    "product": {
+      "$ref": "plate.schema.json#/$defs/id"
+    },
+    "revision": {
+      "$ref": "plate.schema.json#/$defs/id"
+    },
+    "parent": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "revision",
+            "manifest_sha256",
+            "changes_mm"
+          ],
+          "properties": {
+            "revision": {
+              "$ref": "plate.schema.json#/$defs/id"
+            },
+            "manifest_sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "changes_mm": {
+              "type": "object",
+              "propertyNames": {
+                "enum": [
+                  "L",
+                  "W",
+                  "T",
+                  "D",
+                  "E"
+                ]
+              },
+              "additionalProperties": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "files": {
+      "type": "object",
+      "required": [
+        "request.json",
+        "calls.json"
+      ],
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      }
+    },
+    "measurements": {
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "FCStd": {
+          "$ref": "#/$defs/geometry"
+        },
+        "STEP": {
+          "$ref": "#/$defs/geometry"
+        }
+      },
+      "additionalProperties": false
+    },
+    "agent": {
+      "type": "string"
+    },
+    "elapsed_s": {
+      "type": "number"
+    },
+    "calls": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "mutation_retries": {
+      "const": 0
+    },
+    "resumes": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "$defs": {
+    "geometry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "volume",
+        "bounds",
+        "centroid",
+        "holes"
+      ],
+      "properties": {
+        "volume": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "bounds": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": {
+            "type": "number"
+          }
+        },
+        "centroid": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number"
+          }
+        },
+        "holes": {
+          "const": 4
+        }
+      }
+    }
+  }
+}

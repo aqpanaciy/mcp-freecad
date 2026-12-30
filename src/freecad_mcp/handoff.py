@@ -1,10 +1,9 @@
-"""Offline acceptance of an FC-12 release. Standalone, standard library only."""
+"""Offline acceptance of legacy and versioned releases. Standalone, standard library only."""
 
 import hashlib
 import json
 import math
 import struct
-import sys
 import zipfile
 from collections import Counter
 from pathlib import Path
@@ -355,7 +354,19 @@ def verify(root, rev):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 3:
-        sys.exit("Usage: python verify.py DIRECTORY P1 [P2 A1 B1]")
-    for revision in sys.argv[2:]:
-        print(revision, "accepted", verify(Path(sys.argv[1]), revision))
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("revisions", nargs="+")
+    parser.add_argument("--product", help="Verify a plate/1 product with the installed module")
+    args = parser.parse_args()
+    for revision in args.revisions:
+        if args.product is None:
+            result = verify(args.directory, revision)
+        else:
+            from .revisions import product_dir, verify_chain
+
+            folder = product_dir(args.directory.resolve(strict=True), args.product)
+            result = verify_chain(folder, revision)[1]
+        print(revision, "accepted", result)
