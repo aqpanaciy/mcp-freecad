@@ -46,6 +46,8 @@ Use a separate environment from upstream. Both distributions import `freecad_mcp
 | [FC-16](docs/sketch-curves.md) | Build and inspect arcs, ellipses and cubic B-splines | Plane offsets, named dimensions, solver diagnostics and profile checks |
 | [FC-17](docs/part-design.md) | Build and resize native Part Design features | Pads, pockets, turning, holes, patterns, dress-ups, lofts and sweeps |
 | [FC-18](docs/geometry-references.md) | Preserve named geometric selections across rebuilds | Local and world geometry, ambiguity checks, confirmed replacements and change history |
+| [FC-19](docs/requirements.md) | Verify FCStd and STEP against user requirements | Independent measurements, tolerances and native history checks |
+| [FC-20](docs/catalog.md) | Publish and search local fasteners, bearings and profiles | Exact size filters, immutable revisions and portable component links |
 
 ## Quick start
 
@@ -209,7 +211,7 @@ MCP client or see the [server source](src/freecad_mcp/server.py).
 | [Sketcher](docs/sketch-curves.md) | `create_sketch`, `create_plate_sketches`, `add_sketch_constraint`, `inspect_sketch` |
 | [Geometry references](docs/geometry-references.md) | `capture_geometry_reference`, `resolve_geometry_reference`, `reassign_geometry_reference` |
 | [Part Design](docs/part-design.md) | `set_part_design_feature`, `create_part_design_plate`, `create_cube_body`, `inspect_body`, `set_edge_finish` |
-| Parts and catalogs | `get_parts_list`, `insert_part_from_library`, `search_components`, `insert_component`, `audit_component_links` |
+| [Parts and catalogs](docs/catalog.md) | `get_parts_list`, `insert_part_from_library`, `search_components`, `insert_component`, `audit_component_links` |
 | Assembly | `create_assembly`, `inspect_assembly`, `solve_assembly`, `set_assembly_joint`, `replace_assembly_component` |
 | FEM | `run_fem_analysis`, `start_beam_study`, `inspect_beam_study`, `cancel_beam_study` |
 | Drawings | `export_drawing_package`, `verify_drawing_package` |

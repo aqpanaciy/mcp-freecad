@@ -37,16 +37,36 @@ def read_file(root: Path, name: str) -> bytes:
     return file.read_bytes()
 
 
-def manifest(root: Path) -> list[dict]:
-    data = json.loads(read_file(root, "manifest.json"))
-    if data["schema"] != 1 or not isinstance(data["items"], list):
+def unique_fields(pairs: list) -> dict:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate JSON field.")
+    return result
+
+
+def manifest(root: Path, name: str = "manifest.json") -> list[dict]:
+    data = json.loads(read_file(root, name), object_pairs_hook=unique_fields)
+    if type(data["schema"]) is not int or data["schema"] not in (1, 2) or not isinstance(data["items"], list):
         raise ValueError("Unsupported catalog schema.")
     seen = set()
+    files = set()
     for item in data["items"]:
         key = item["sku"], item["revision"]
         if key in seen or not all(isinstance(s, str) and s.strip() for s in key):
             raise ValueError(f"Duplicate or invalid identity: {key}")
         seen.add(key)
+        if data["schema"] == 2:
+            from rpc_server.catalog_v2 import validate_spec
+            validate_spec({k: v for k, v in item.items() if k not in ("file", "sha256")})
+            filename = item["file"]
+            if (not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*\.FCStd", filename)
+                    or filename.casefold() in files or Path(filename).is_reserved()
+                    or not re.fullmatch("[a-f0-9]{64}", item["sha256"])):
+                raise ValueError(f"Invalid file or digest: {key}")
+            files.add(filename.casefold())
+            continue
+        if "kind" in item:
+            raise ValueError("Extended records require schema 2.")
         if (item["family"] not in ("shaft", "bushing", "washer") or item["unit"] != "mm"
                 or not item["file"].lower().endswith(".fcstd")
                 or not re.fullmatch("[a-f0-9]{64}", item["sha256"])
@@ -57,7 +77,9 @@ def manifest(root: Path) -> list[dict]:
                 or not 0 <= bore < outer or length <= 0 or (bore == 0) != (item["family"] == "shaft")
                 or item["mates"] != dict(start=[0, 0, 0], end=[0, 0, length], axis=[0, 0, 1])):
             raise ValueError(f"Invalid dimensions or mates: {key}")
-    return data["items"]
+    if data["schema"] == 1:
+        return data["items"]
+    return sorted(data["items"], key=lambda i: (i["sku"], i["revision"]))
 
 
 def legacy(app: Any) -> list[dict]:
@@ -102,11 +124,15 @@ def component(root: Path, item: dict, checksum: str) -> Any:
         ref = props.find("./Property[@name='Shape']/Part").attrib["file"]
         shape = Part.Shape()
         shape.importBrepFromString(archive.read(ref).decode("ascii"))
-    dims = item["dimensions"]
-    radius, bore, length = dims["outer"]/2, dims["bore"]/2, dims["length"]
-    reference = Part.makeCylinder(radius, length)
-    if bore:
-        reference = reference.cut(Part.makeCylinder(bore, length))
+    if "kind" in item:
+        from rpc_server.catalog_v2 import geometry
+        reference = geometry(item)
+    else:
+        dims = item["dimensions"]
+        radius, bore, length = dims["outer"]/2, dims["bore"]/2, dims["length"]
+        reference = Part.makeCylinder(radius, length)
+        if bore:
+            reference = reference.cut(Part.makeCylinder(bore, length))
     if (not shape.isValid() or len(shape.Solids) != 1 or not shape.Solids[0].isClosed()
             or not math.isclose(shape.Volume, reference.Volume, rel_tol=1e-6)
             or shape.cut(reference).Volume > 1e-6 or reference.cut(shape).Volume > 1e-6):
@@ -149,7 +175,7 @@ def audit(doc: Any, roots: tuple[Path, ...], raw: str) -> dict:
 def catalog(app: Any, gui: Any, roots: tuple[Path, ...], operation: str, opts: dict) -> dict:
     result = dict(success=False, mutation_outcome="not_started")
     try:
-        if operation not in ("search", "insert", "audit"):
+        if operation not in ("search", "search_filtered", "insert", "audit"):
             raise ValueError("Unknown catalog operation.")
         sku, revision = opts.get("sku"), opts.get("revision")
         if operation == "insert":
@@ -161,14 +187,18 @@ def catalog(app: Any, gui: Any, roots: tuple[Path, ...], operation: str, opts: d
             if not result["success"]:
                 result.update(code="UNRESOLVED_COMPONENTS", error=result["manifest_error"] or "See unresolved links.")
             return result
-        if operation == "search" and opts.get("catalog_dir") is None:
+        searching = operation in ("search", "search_filtered")
+        if searching and opts.get("catalog_dir") is None:
             items = legacy(app)
         else:
             root = directory(opts["catalog_dir"], roots)
             items = manifest(root)
-        if operation == "search":
-            hits = [i for i in items if all(opts.get(k) is None or opts[k] == i[k]
-                                            for k in ("sku", "family", "revision"))]
+        if searching:
+            from rpc_server.catalog_v2 import positive
+            if opts.get("size") is not None and not positive(opts["size"]):
+                raise ValueError("Expected a positive nominal size.")
+            hits = [i for i in items if all(opts.get(k) is None or opts[k] == i.get(k)
+                                            for k in ("sku", "family", "revision", "kind", "size", "unit"))]
             return dict(success=True, mutation_outcome="not_started", items=hits,
                         match="unique" if len(hits) == 1 else "ambiguous" if hits else "missing")
         docs = app.listDocuments()

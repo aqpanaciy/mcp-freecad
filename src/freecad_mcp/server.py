@@ -951,17 +951,23 @@ def _catalog(operation: str, **options: Any) -> CallToolResult:
 
 @tool
 def search_components(ctx: Context, catalog_dir: str | None = None, sku: str | None = None,
-                      revision: str | None = None, family: str | None = None) -> CallToolResult:
-    """List exact matches without selecting a revision. Supply an absolute FC-08 catalog directory.
+                      revision: str | None = None, family: str | None = None,
+                      kind: str | None = None, size: StrictFloat | None = None,
+                      unit: str | None = None) -> CallToolResult:
+    """Find exact matches in a local catalog without selecting a revision.
+    FC-20 adds kind, nominal size (fastener diameter, bearing bore or profile width)
+    and unit (mm). Supply an absolute catalog directory. See docs/catalog.md.
     Omit catalog_dir for the legacy parts_library index (unknown fields are null, use insert_part_from_library).
     """
-    return _catalog("search", catalog_dir=catalog_dir, sku=sku, revision=revision, family=family)
+    filters = {k: v for k, v in (("kind", kind), ("size", size), ("unit", unit)) if v is not None}
+    return _catalog("search_filtered" if filters else "search", catalog_dir=catalog_dir,
+                    sku=sku, revision=revision, family=family, **filters)
 
 
 @tool
 def insert_component(ctx: Context, doc_name: str, catalog_dir: str, sku: str, revision: str,
                      sha256: str, position_mm: list[StrictFloat] | None = None) -> CallToolResult:
-    """Insert a pinned FC-08 solid from search_components at [x,y,z] mm (default origin).
+    """Insert a pinned catalog solid from search_components at [x,y,z] mm (default origin).
     Returns a stable instance ID and object_name for independent Placement edits via edit_object.
     """
     return _catalog("insert", doc_name=doc_name, catalog_dir=catalog_dir, sku=sku, revision=revision,

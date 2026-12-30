@@ -66,7 +66,7 @@ An em dash means there are no arguments in that column.
 | `resolve_geometry_reference` | Trusted | doc_name, obj_name, reference | — |
 | `run_fem_analysis` | Trusted | doc_name, analysis_name | timeout, include_screenshot, view_name |
 | `save_document_copy` | Trusted | doc_name, path | overwrite |
-| `search_components` | Trusted | — | catalog_dir, sku, revision, family |
+| `search_components` | Trusted | — | catalog_dir, sku, revision, family, kind, size, unit |
 | `set_assembly_joint` | Trusted | doc_name, component, enabled | offset_mm, radial_mm |
 | `set_edge_finish` | Trusted | doc_name, body, kind, size_mm | edge_index |
 | `set_part_design_feature` | Trusted | doc_name, name, kind | body, profile, section, path, size_mm, source, axis, plane, count, pitch_mm, index, reference, resize |

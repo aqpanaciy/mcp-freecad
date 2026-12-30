@@ -877,6 +877,9 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                 if phase == "trusted":
                     await check_beam(call, Path(env["FC_TEST_RUN"]))
                 await check_catalog(call, Path(env["FC_TEST_RUN"]), phase)
+                import runpy
+                extended = runpy.run_path(str(ROOT / "tests/native/catalog_extended.py"))
+                await extended["exercise"](call, Path(env["FC_TEST_RUN"]), phase)
                 await check_assembly(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_references(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_features(call, Path(env["FC_TEST_RUN"]), phase)
@@ -1060,7 +1063,15 @@ def main() -> None:
     script = f"import runpy; runpy.run_path({str(scenario)!r}, init_globals={options!r})"
     subprocess.run([binary / "FreeCADCmd.exe", "-c", script], env=env, stdin=subprocess.DEVNULL,
                    check=True, timeout=90)
+    import runpy
+    extended = runpy.run_path(str(ROOT / "tests/native/catalog_extended.py"))
+    base = allowed / "original20"
+    base.mkdir()
+    extended["publish"](binary / "FreeCADCmd.exe", env, base / "catalog", False)
     for phase in ("install", "trusted", "readback", "restricted"):
+        if phase == "readback":
+            extended["publish"](binary / "FreeCADCmd.exe", env, base / "catalog", True)
+            base.rename(allowed / "moved20")
         desktop(binary, folder, phase, env)
     env["FREECAD_MCP_RESTRICTED"] = "0"
     asyncio.run(exercise(binary / "FreeCADCmd.exe", "offline", env))

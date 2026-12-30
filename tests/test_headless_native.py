@@ -189,6 +189,15 @@ def test_native_assembly(tmp_path: Path) -> None:
         assert f"ASSEMBLY_OK {phase}" in result["output"], result
 
 
+def test_catalog_publication(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    scenario = root / "tests/native/catalog_publication.py"
+    options = dict(OUTPUT_DIR=str(tmp_path), GENERATOR=str(root / "scripts/publish_catalog.py"))
+    code = f"import runpy; runpy.run_path({str(scenario)!r}, init_globals={options!r})"
+    result = run_headless(code, 100, COMMAND)
+    assert result["success"] and "PUBLICATION_OK" in result["output"], result
+
+
 def test_native_catalog(tmp_path: Path) -> None:
     root = Path(__file__).resolve().parents[1]
     scenario = root / "tests/native/catalog_scenario.py"
