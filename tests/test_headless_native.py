@@ -231,6 +231,17 @@ def test_native_design(tmp_path: Path) -> None:
         assert f"NATIVE_DESIGN_OK {phase}" in result["output"], result
 
 
+def test_native_static_study(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    scenario = root / "tests/native/static_scenario.py"
+    options = {"ADDON_PATH": str(root / "addon/FreeCADMCP"), "OUTPUT_DIR": str(tmp_path)}
+    code = f"import runpy; runpy.run_path({str(scenario)!r}, init_globals={options!r})"
+    reply = run_headless(code, 120, COMMAND)
+    assert reply["success"] and "NATIVE_STATIC_OK" in reply["output"], reply
+    if os.environ.get("FREECAD_STATIC_GMSH"):
+        assert "STATIC_FIELDS_OK" in reply["output"], reply
+
+
 def test_native_beam_study() -> None:
     if not os.environ.get("FREECAD_TEST_CCX"):
         pytest.skip("set FREECAD_TEST_CCX on a build with bundled CalculiX")

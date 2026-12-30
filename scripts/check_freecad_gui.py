@@ -840,7 +840,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                 text = "\n".join(getattr(c, "text", "") for c in reply.content)
                 print(tool, text, flush=True)
                 assert bool(reply.model_dump(by_alias=True)["isError"]) == error, text
-                if tool.endswith(("_beam_study", "_drawing_package")) or "sketch" in tool or tool.endswith(("_plate_parameters", "_named_parameters")) or tool in {
+                if tool.endswith(("_static_study", "_beam_study", "_drawing_package")) or "sketch" in tool or tool.endswith(("_plate_parameters", "_named_parameters")) or tool in {
                     "get_mass_properties", "inspect_shape", "measure_distance", "create_part_design_plate",
                     "create_assembly", "inspect_assembly", "solve_assembly", "set_assembly_joint",
                     "create_spatial_assembly", "drive_spatial_assembly",
@@ -863,6 +863,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
             files = {"validate_geometry", "open_document", "close_document", "save_document_copy",
                      "import_step", "export_step", "export_stl"}
             files.update({"export_drawing_package", "verify_drawing_package", "verify_requirements"})
+            files.update({"start_static_study", "inspect_static_study", "cancel_static_study"})
             files.update({"start_beam_study", "inspect_beam_study", "cancel_beam_study"})
             files.update({"create_assembly", "inspect_assembly", "solve_assembly",
                           "set_assembly_joint", "replace_assembly_component"})
@@ -875,7 +876,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
             if restricted:
                 assert names.isdisjoint(files) and len(names) == 13
             else:
-                assert files <= names and len(names) == 67
+                assert files <= names and len(names) == 70
                 if phase == "trusted":
                     await check_beam(call, Path(env["FC_TEST_RUN"]))
                 await check_catalog(call, Path(env["FC_TEST_RUN"]), phase)
@@ -887,6 +888,8 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                 await check_assembly(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_references(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_features(call, Path(env["FC_TEST_RUN"]), phase)
+                static = runpy.run_path(str(ROOT / "tests/native/static_cases.py"))
+                await static["exercise"](call, Path(env["FC_TEST_RUN"]), phase == "readback")
                 await check_curves(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_named(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_design(call, Path(env["FC_TEST_RUN"]), phase)
@@ -926,6 +929,12 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                 assert "outside" in reason.lower() and "project_roots" in reason
                 # Exercise the addon directly, independently of MCP tool filtering.
                 with ServerProxy(f"http://127.0.0.1:{ADDRESS[1]}", transport=_TimeoutTransport(timeout=5)) as rpc:
+                    try:
+                        await asyncio.to_thread(rpc.beam_study, "static_start", {})
+                    except Fault as exc:
+                        assert exc.faultCode == 403 and "RESTRICTED_MODE" in exc.faultString
+                    else:
+                        raise AssertionError("Static study accepted")
                     try:
                         await asyncio.to_thread(rpc.beam_study, "inspect", {})
                     except Fault as exc:

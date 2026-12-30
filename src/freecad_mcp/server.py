@@ -75,6 +75,7 @@ state = ServerState()
 RESTRICTED_TOOLS = frozenset({
     "export_drawing_package", "verify_drawing_package",
     "start_beam_study", "inspect_beam_study", "cancel_beam_study",
+    "start_static_study", "inspect_static_study", "cancel_static_study",
     "create_assembly", "inspect_assembly", "solve_assembly", "set_assembly_joint", "replace_assembly_component",
     "create_spatial_assembly", "drive_spatial_assembly",
     "search_components", "insert_component", "audit_component_links",
@@ -862,6 +863,40 @@ def _beam(action: str, **options: Any) -> CallToolResult:
                       error=f"{exc}. Check listener and output directory before retrying.")
     return CallToolResult(content=json_response(result), structuredContent=result,
                           isError=not result.get("success", False))
+
+
+@tool
+def start_static_study(
+    ctx: Context, run_id: StrictStr, doc_name: StrictStr, obj_name: StrictStr,
+    output_dir: StrictStr, spec: dict[str, Any], timeout_s: StrictInt = 120,
+) -> CallToolResult:
+    """Solve a single top-level solid on three C3D10 meshes in a project root.
+
+    Supply a fresh run_id (1..64 letters, digits, hyphens or underscores). Example spec:
+    {"analysis":"linear_static","revision":"R1","material":{"young_mpa":200000,"poisson":0.3},
+    "support":"clamp","fixed_face":"X_MIN","loaded_face":"X_MAX","load":"-10 N Z",
+    "sizes_mm":[6,4,3]}. Choose clamp or axial, X/Y/Z opposite planar ends and
+    optionally control_mm (a loaded vertex). Poll inspect_static_study with the
+    same ID and current spec even after a lost response. No document edits.
+    """
+    return _beam("static_start", run_id=run_id, doc_name=doc_name, obj_name=obj_name,
+                 output_dir=output_dir, spec=spec, timeout_s=timeout_s)
+
+
+@tool
+def inspect_static_study(ctx: Context, run_id: StrictStr, spec: dict[str, Any]) -> CallToolResult:
+    """Poll the latest static run with the current spec. Reject stale geometry or inputs.
+
+    Completed levels contain displacements in mm, reactions in N, stress in MPa,
+    deck and field paths. Check suitability and reasons before comparing results.
+    """
+    return _beam("static_inspect", run_id=run_id, spec=spec)
+
+
+@tool
+def cancel_static_study(ctx: Context, run_id: StrictStr) -> CallToolResult:
+    """Cancel the active static solve and poll until terminal if still cancelling."""
+    return _beam("static_cancel", run_id=run_id)
 
 
 @tool

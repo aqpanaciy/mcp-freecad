@@ -15,6 +15,7 @@ An em dash means there are no arguments in that column.
 | `add_sketch_constraint` | Trusted | doc_name, name, kind, first | second, first_pos, second_pos, value_mm, parameter |
 | `audit_component_links` | Trusted | doc_name, catalog_dir | — |
 | `cancel_beam_study` | Trusted | run_id | — |
+| `cancel_static_study` | Trusted | run_id | — |
 | `capture_geometry_reference` | Trusted | doc_name, obj_name, reference, subelement | — |
 | `close_document` | Trusted | doc_name | discard_changes |
 | `create_assembly` | Trusted | doc_name, shaft, offsets_mm | — |
@@ -57,6 +58,7 @@ An em dash means there are no arguments in that column.
 | `inspect_body` | Trusted | doc_name | body |
 | `inspect_shape` | Both | doc_name, obj_name | frame |
 | `inspect_sketch` | Trusted | doc_name, name | require_closed |
+| `inspect_static_study` | Trusted | run_id, spec | — |
 | `list_documents` | Both | — | — |
 | `list_spatial_comments` | Trusted | doc_name | status, object_name, include_resolved, thread_id |
 | `measure_distance` | Both | doc_name, obj_name, other_obj_name | — |
@@ -74,6 +76,7 @@ An em dash means there are no arguments in that column.
 | `set_part_design_feature` | Trusted | doc_name, name, kind | body, profile, section, path, size_mm, source, axis, plane, count, pitch_mm, index, reference, resize |
 | `solve_assembly` | Trusted | doc_name | — |
 | `start_beam_study` | Trusted | doc_name, obj_name, output_dir, load | young_mpa, poisson, fixed_face, refinement |
+| `start_static_study` | Trusted | run_id, doc_name, obj_name, output_dir, spec | timeout_s |
 | `update_named_parameters` | Trusted | doc_name | values, add, remove, rename |
 | `update_plate_parameters` | Trusted | doc_name, values | — |
 | `validate_geometry` | Trusted | path, spec | timeout |
