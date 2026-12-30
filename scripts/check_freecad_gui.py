@@ -402,9 +402,118 @@ async def check_named(call: Any, folder: Path, phase: str) -> None:
     (folder / ("named-" + phase + ".json")).write_text(json.dumps(history, indent=2))
 
 
+async def check_references(call: Any, folder: Path, phase: str) -> None:
+    """Remove a central support and require confirmation between two equal alternatives."""
+    file = str(folder / "allowed" / "References.FCStd")
+    doc = "References"
+    history = []
+
+    async def invoke(tool: str, **kw: Any) -> dict:
+        data = json.loads(await call(tool, doc_name=doc, **kw))
+        history.append([tool, kw, data])
+        (folder / f"references-{phase}.json").write_text(json.dumps(history, indent=2))
+        return data
+
+    async def resolve(name: str) -> dict:
+        return await invoke("resolve_geometry_reference", obj_name="Body", reference=name)
+
+    if phase == "trusted":
+        await call("create_document", name=doc)
+        await invoke(
+            "create_sketch",
+            name="Outline",
+            circles=[[20, 15, 3], [10, 15, 3], [30, 15, 3]],
+            lines=[[0, 0, 40, 0], [40, 0, 40, 30], [40, 30, 0, 30], [0, 30, 0, 0]],
+        )
+        await invoke(
+            "set_part_design_feature", name="Block", kind="Pad", profile="Outline", size_mm=10
+        )
+        for key, label in (
+            ("Wall", "Face5"),
+            ("Rim", "Edge14"),
+            ("Corner", "Vertex1"),
+            ("Top", "Face9"),
+        ):
+            data = await invoke(
+                "capture_geometry_reference", obj_name="Body", reference=key, subelement=label
+            )
+            assert data["status"] == "found"
+        assert math.dist((await resolve("Rim"))["selected"]["local"]["center"], [20, 15, 0]) < 1e-6
+        await invoke("create_sketch", name="Guide", circles=[[20, 15, 5]], offset_mm=[0, 0, 10])
+        await invoke(
+            "set_part_design_feature", name="Enlarge", kind="Hole", profile="Guide", size_mm=10
+        )
+        await invoke("save_document_copy", path=file)
+    else:
+        doc = json.loads(await call("open_document", path=file))["document_name"]
+    try:
+        assert (await resolve("Corner"))["status"] == "found"
+        assert (await resolve("Top"))["status"] == "lost"
+        wall = await resolve("Wall")
+        peers = [c for c in wall["candidates"] if c["match"] == "similar"]
+        assert wall["status"] == "ambiguous" and len(peers) == 2
+        assert sorted(round(c["local"]["center"][0]) for c in peers) == [10, 30]
+        rim = await resolve("Rim")
+        assert rim["status"] == "ambiguous" and not rim["selected"]
+        (chosen,) = [
+            c for c in rim["candidates"] if math.dist(c["local"]["center"], [10, 15, 0]) < 1e-6
+        ]
+        feature = dict(kind="Chamfer", name="Bevel", reference="Rim", size_mm=0.5)
+        before = await invoke("inspect_body")
+        blocked = await invoke("set_part_design_feature", error=True, **feature)
+        assert blocked["mutation_outcome"] == "not_started"
+        for choice, confirm in [(chosen["choice"], False), (peers[0]["choice"], True)]:
+            denied = await invoke(
+                "reassign_geometry_reference",
+                obj_name="Body",
+                reference="Rim",
+                choice=choice,
+                confirm=confirm,
+                error=True,
+            )
+            assert denied["mutation_outcome"] == "not_started"
+        assert before == await invoke("inspect_body") and rim == await resolve("Rim")
+        accepted = await invoke(
+            "reassign_geometry_reference",
+            obj_name="Body",
+            reference="Rim",
+            choice=chosen["choice"],
+            confirm=True,
+        )
+        assert accepted["record"]["history"][0]["old"] == rim["record"]["current"]
+        assert accepted["record"]["history"][0]["new"] == accepted["record"]["current"]
+        await invoke(
+            "reassign_geometry_reference",
+            obj_name="Body",
+            reference="Rim",
+            choice=chosen["choice"],
+            confirm=True,
+            error=True,
+        )
+        if phase == "trusted":
+            await invoke("save_document_copy", path=str(folder / "allowed" / "Accepted.FCStd"))
+        result = await invoke("set_part_design_feature", **feature)
+        assert result["tip"] == "Bevel" and result["features"][-1]["edges"] == [
+            chosen["subelement"]
+        ]
+    finally:
+        await call("close_document", doc_name=doc, discard_changes=True)
+    if phase == "readback":
+        doc = json.loads(
+            await call("open_document", path=str(folder / "allowed" / "Accepted.FCStd"))
+        )["document_name"]
+        try:
+            restored = await resolve("Rim")
+            assert len(restored["record"]["history"]) == 1
+            assert math.dist(restored["selected"]["local"]["center"], [10, 15, 0]) < 1e-6
+        finally:
+            await call("close_document", doc_name=doc, discard_changes=True)
+
+
 async def check_features(call: Any, folder: Path, phase: str) -> None:
     """Run the same feature matrix over stdio, including reopen in another GUI."""
     import runpy
+
     cases = runpy.run_path(str(ROOT / "tests/native/feature_cases.py"))
     loop = asyncio.get_running_loop()
     read = phase == "readback"
@@ -725,7 +834,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                     "get_mass_properties", "inspect_shape", "measure_distance", "create_part_design_plate",
                     "create_assembly", "inspect_assembly", "solve_assembly", "set_assembly_joint",
                     "replace_assembly_component", "search_components", "insert_component", "audit_component_links",
-                    "inspect_body", "create_cube_body", "set_edge_finish", "set_part_design_feature", "validate_geometry",
+                    "inspect_body", "create_cube_body", "set_edge_finish", "set_part_design_feature", "capture_geometry_reference", "resolve_geometry_reference", "reassign_geometry_reference", "validate_geometry",
                 }:
                     assert reply.model_dump(by_alias=True)["structuredContent"] == json.loads(text)
                 return text
@@ -747,18 +856,19 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
             files.update({"create_assembly", "inspect_assembly", "solve_assembly",
                           "set_assembly_joint", "replace_assembly_component"})
             files.update({"search_components", "insert_component", "audit_component_links"})
-            files.update({"create_part_design_plate", "inspect_body", "create_cube_body", "set_edge_finish", "set_part_design_feature"})
+            files.update({"create_part_design_plate", "inspect_body", "create_cube_body", "set_edge_finish", "set_part_design_feature", "capture_geometry_reference", "resolve_geometry_reference", "reassign_geometry_reference"})
             files.update({"create_plate_sketches", "inspect_sketch", "create_sketch", "add_sketch_constraint"})
             files.update({"get_named_parameters", "create_named_parameters", "update_named_parameters"})
             files.update({"get_plate_parameters", "create_plate_parameters", "update_plate_parameters"})
             if restricted:
                 assert names.isdisjoint(files) and len(names) == 13
             else:
-                assert files <= names and len(names) == 61
+                assert files <= names and len(names) == 64
                 if phase == "trusted":
                     await check_beam(call, Path(env["FC_TEST_RUN"]))
                 await check_catalog(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_assembly(call, Path(env["FC_TEST_RUN"]), phase)
+                await check_references(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_features(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_curves(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_named(call, Path(env["FC_TEST_RUN"]), phase)

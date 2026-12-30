@@ -24,7 +24,8 @@ from typing import Any
 # Protocol 18 adds document-scoped named parameters.
 # Protocol 19 adds curve inputs, profile measurements and named sketch dimensions.
 # Protocol 20 adds transactional Part Design features.
-PROTOCOL_VERSION = 20
+# Protocol 21 adds persistent geometry references and guarded Part Design selection.
+PROTOCOL_VERSION = 21
 
 try:
     __version__ = version("mcp-freecad")

@@ -31,7 +31,7 @@ def test_cli_discovers_document_tools_without_freecad() -> None:
             "set_assembly_joint", "replace_assembly_component"} <= names
     assert {"search_components", "insert_component", "audit_component_links"} <= names
     assert "validate_geometry" in names
-    assert {"create_part_design_plate", "inspect_body", "create_cube_body", "set_edge_finish", "set_part_design_feature"} <= names
+    assert {"create_part_design_plate", "inspect_body", "create_cube_body", "set_edge_finish", "set_part_design_feature", "capture_geometry_reference", "resolve_geometry_reference", "reassign_geometry_reference"} <= names
     assert {"create_plate_sketches", "create_sketch", "add_sketch_constraint", "inspect_sketch"} <= names
     assert {"create_named_parameters", "get_named_parameters", "update_named_parameters"} <= names
     assert {"create_plate_parameters", "get_plate_parameters", "update_plate_parameters"} <= names

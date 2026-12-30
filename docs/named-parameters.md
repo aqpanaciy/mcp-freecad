@@ -1,6 +1,6 @@
 # Named parameters in FreeCAD documents
 
-Use the trusted server and addon from the same checkout (RPC 20, or matching RPC 18/19 builds for FC-15/16). The three tools work on an open document selected by its internal name. Restricted mode blocks them on both MCP and RPC. The published FC-13 candidate uses RPC 17 and lacks these operations.
+Use the trusted server and addon from the same checkout (RPC 21, or matching RPC 18–20 builds for FC-15–17). The three tools work on an open document selected by its internal name. Restricted mode blocks them on both MCP and RPC. The published FC-13 candidate uses RPC 17 and lacks these operations.
 
 ## Create and edit a table
 

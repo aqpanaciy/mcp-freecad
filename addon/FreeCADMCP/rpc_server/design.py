@@ -182,7 +182,47 @@ def check_export(doc: Any, name: str) -> None:
 
 
 def design(doc: Any, operation: str, opts: dict) -> dict[str, Any]:
+    if operation in ("capture", "resolve", "reassign"):
+        from rpc_server.references import operate
+
+        return operate(doc, operation, opts)
     if operation == "feature":
+        if "reference" in opts:
+            from rpc_server.references import operate
+
+            report = operate(
+                doc, "resolve", {"reference": opts["reference"], "obj_name": opts["body"]}
+            )
+            kind = opts.get("kind")
+            allowed = {
+                "Thickness": ("plane", "cylinder"),
+                "Chamfer": ("circle", "line", "arc"),
+                "Fillet": ("circle", "line", "arc"),
+            }
+            selected = report.get("selected")
+            if (
+                "index" in opts
+                or not selected
+                or opts.get("resize")
+                or selected["local"]["kind"] not in allowed.get(kind, ())
+            ):
+                return {
+                    "success": False,
+                    "mutation_outcome": "not_started",
+                    "document": doc.Name,
+                    "feature": opts.get("name"),
+                    "code": "REFERENCE_REQUIRED",
+                    "resolution": report,
+                    "error": "Select one compatible reference without an index before editing.",
+                }
+            opts = opts.copy()
+            del opts["reference"]
+            opts["index"] = int(selected["subelement"][4:])
+            from rpc_server.features import apply_feature
+
+            result = apply_feature(doc, opts)
+            result["resolution"] = report
+            return result
         from rpc_server.features import apply_feature
         return apply_feature(doc, opts)
     result = {"document": doc.Name, "mutation_outcome": "not_started"}

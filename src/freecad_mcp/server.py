@@ -78,7 +78,7 @@ RESTRICTED_TOOLS = frozenset({
     "create_assembly", "inspect_assembly", "solve_assembly", "set_assembly_joint", "replace_assembly_component",
     "search_components", "insert_component", "audit_component_links",
     "validate_geometry",
-    "create_part_design_plate", "inspect_body", "create_cube_body", "set_edge_finish", "set_part_design_feature",
+    "create_part_design_plate", "inspect_body", "create_cube_body", "set_edge_finish", "set_part_design_feature", "capture_geometry_reference", "resolve_geometry_reference", "reassign_geometry_reference",
     "create_plate_sketches", "create_sketch", "add_sketch_constraint", "inspect_sketch",
     "create_named_parameters", "get_named_parameters", "update_named_parameters",
     "create_plate_parameters", "get_plate_parameters", "update_plate_parameters",
@@ -1017,6 +1017,39 @@ def create_part_design_plate(ctx: Context, doc_name: str,
 
 
 @tool
+def capture_geometry_reference(
+    ctx: Context, doc_name: str, obj_name: str, reference: str, subelement: str
+) -> CallToolResult:
+    """Save a named, object-local selection on a Body or Part::Feature (Face1, Edge1 or Vertex1)."""
+    return _design(
+        "capture", doc_name, obj_name=obj_name, reference=reference, subelement=subelement
+    )
+
+
+@tool
+def resolve_geometry_reference(
+    ctx: Context, doc_name: str, obj_name: str, reference: str
+) -> CallToolResult:
+    """Read found/ambiguous/lost status, local and world candidates, choice tokens and history."""
+    return _design("resolve", doc_name, obj_name=obj_name, reference=reference)
+
+
+@tool
+def reassign_geometry_reference(
+    ctx: Context,
+    doc_name: str,
+    obj_name: str,
+    reference: str,
+    choice: str,
+    confirm: Annotated[bool, Field(strict=True)] = False,
+) -> CallToolResult:
+    """Replace a selection only after explicit confirmation of a fresh candidate choice token."""
+    return _design(
+        "reassign", doc_name, obj_name=obj_name, reference=reference, choice=choice, confirm=confirm
+    )
+
+
+@tool
 def set_part_design_feature(
     ctx: Context,
     doc_name: str,
@@ -1047,12 +1080,14 @@ def set_part_design_feature(
     count: StrictInt | None = None,
     pitch_mm: StrictFloat | None = None,
     index: StrictInt | None = None,
+    reference: str | None = None,
     resize: Annotated[bool, Field(strict=True)] = False,
 ) -> CallToolResult:
     """Append a native feature or explicitly resize by internal name. Use free sketch names.
     Pad takes profile and size_mm. Pocket takes profile and optional depth (default through).
     Revolution/Groove take profile and body axis. Hole takes profile and diameter size_mm.
     Mirror uses source and plane. Patterns use source, axis, total count and for LinearPattern pitch_mm.
+    Supply a named geometry reference instead of index to guard edge or face selection.
     Chamfer/Fillet take one-based Tip edge index and size_mm. Thickness takes face index and inward size_mm.
     Loft takes profile and section. Sweep takes profile and path. Resize takes only size_mm alongside identifiers.
     """
@@ -1067,6 +1102,7 @@ def set_part_design_feature(
         count=count,
         pitch_mm=pitch_mm,
         index=index,
+        reference=reference,
     )
     return _design(
         "feature",

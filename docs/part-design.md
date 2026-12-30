@@ -1,6 +1,7 @@
 # Parametric Part Design
 
-Use `set_part_design_feature` in trusted mode with a matching RPC 20 pair.
+Use `set_part_design_feature` in trusted mode with a matching RPC 21 pair.
+RPC 20 supports explicit indices. With RPC 21, supply a [named reference](geometry-references.md) in place of `index` for Chamfer, Fillet or Thickness.
 Pass an open document's internal `doc_name`, a unique feature `name`, a
 `kind` from the table and optionally the target `body` (default `Body`).
 Pad, Revolution, Loft and Sweep can start a new body. Other operations
