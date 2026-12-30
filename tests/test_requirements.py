@@ -136,7 +136,8 @@ def test_reader_failure_and_policy(
             and response["structuredContent"]["status"] == "incomplete"
         )
     policy["project_roots"] = []
-    assert server.verify_requirements(None, str(path), [ROW]).isError
+    denied = server.verify_requirements(None, str(path), [ROW])
+    assert denied.model_dump(by_alias=True)["isError"]
     monkeypatch.setattr(server.state, "restricted_mode", True)
     assert (
         "RESTRICTED_MODE"
