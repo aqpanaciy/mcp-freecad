@@ -402,6 +402,37 @@ async def check_named(call: Any, folder: Path, phase: str) -> None:
     (folder / ("named-" + phase + ".json")).write_text(json.dumps(history, indent=2))
 
 
+async def check_features(call: Any, folder: Path, phase: str) -> None:
+    """Run the same feature matrix over stdio, including reopen in another GUI."""
+    import runpy
+    cases = runpy.run_path(str(ROOT / "tests/native/feature_cases.py"))
+    loop = asyncio.get_running_loop()
+    read = phase == "readback"
+    for case in cases["CASES"]:
+        file = folder / "allowed" / (case + ".FCStd")
+        if read:
+            doc = json.loads(await call("open_document", path=str(file)))["document_name"]
+        else:
+            doc = case
+            await call("create_document", name=doc)
+        log = []
+
+        def invoke(tool: str, error: bool = False, **kw: Any) -> dict:
+            request = call(tool, doc_name=doc, error=error, **kw)
+            data = json.loads(asyncio.run_coroutine_threadsafe(request, loop).result())
+            log.append([tool, kw, data])
+            return data
+
+        try:
+            await asyncio.to_thread(cases["exercise"], invoke, case, read)
+            if not read:
+                await call("save_document_copy", doc_name=doc, path=str(file))
+                await call("export_step", doc_name=doc, obj_name="Body", path=str(file.with_suffix(".step")))
+        finally:
+            (folder / (case + "-" + phase + ".json")).write_text(json.dumps(log, indent=2))
+            await call("close_document", doc_name=doc, discard_changes=True)
+
+
 async def check_design(call: Any, folder: Path, phase: str) -> None:
     root = folder / "allowed"
     history = []
@@ -678,7 +709,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
         args.append("--restricted")
     cli = Path(sys.executable).with_name("mcp-freecad.exe")
     params = StdioServerParameters(command=str(cli), args=args, env=env)
-    with anyio.fail_after(90):
+    with anyio.fail_after(180):
         async with stdio_client(params) as streams, ClientSession(*streams) as client:
             info = await client.initialize()
             names = {t.name for t in (await client.list_tools()).tools}
@@ -694,7 +725,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                     "get_mass_properties", "inspect_shape", "measure_distance", "create_part_design_plate",
                     "create_assembly", "inspect_assembly", "solve_assembly", "set_assembly_joint",
                     "replace_assembly_component", "search_components", "insert_component", "audit_component_links",
-                    "inspect_body", "create_cube_body", "set_edge_finish", "validate_geometry",
+                    "inspect_body", "create_cube_body", "set_edge_finish", "set_part_design_feature", "validate_geometry",
                 }:
                     assert reply.model_dump(by_alias=True)["structuredContent"] == json.loads(text)
                 return text
@@ -716,18 +747,19 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
             files.update({"create_assembly", "inspect_assembly", "solve_assembly",
                           "set_assembly_joint", "replace_assembly_component"})
             files.update({"search_components", "insert_component", "audit_component_links"})
-            files.update({"create_part_design_plate", "inspect_body", "create_cube_body", "set_edge_finish"})
+            files.update({"create_part_design_plate", "inspect_body", "create_cube_body", "set_edge_finish", "set_part_design_feature"})
             files.update({"create_plate_sketches", "inspect_sketch", "create_sketch", "add_sketch_constraint"})
             files.update({"get_named_parameters", "create_named_parameters", "update_named_parameters"})
             files.update({"get_plate_parameters", "create_plate_parameters", "update_plate_parameters"})
             if restricted:
                 assert names.isdisjoint(files) and len(names) == 13
             else:
-                assert files <= names and len(names) == 60
+                assert files <= names and len(names) == 61
                 if phase == "trusted":
                     await check_beam(call, Path(env["FC_TEST_RUN"]))
                 await check_catalog(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_assembly(call, Path(env["FC_TEST_RUN"]), phase)
+                await check_features(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_curves(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_named(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_design(call, Path(env["FC_TEST_RUN"]), phase)

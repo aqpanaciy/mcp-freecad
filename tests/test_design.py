@@ -10,7 +10,7 @@ from test_rpc_concurrency import running_server
 from test_rpc_handlers import rpc_module  # noqa: F401
 
 
-@pytest.mark.parametrize("protocol", [12, 20, "13", None, True])
+@pytest.mark.parametrize("protocol", [12, 21, "13", None, True])
 def test_design_protocol(protocol: Any) -> None:
     calls = []
     listener = SimpleNamespace(get_rpc_status=lambda: {"protocol_version": protocol},
@@ -20,7 +20,7 @@ def test_design_protocol(protocol: Any) -> None:
     assert result["mutation_outcome"] == "not_started" and not calls
 
 
-@pytest.mark.parametrize("protocol", [12, 13, 14, 15, 16, 17, 18, 19])
+@pytest.mark.parametrize("protocol", [12, 13, 14, 15, 16, 17, 18, 19, 20])
 def test_sketch_compatibility(protocol: int) -> None:
     listener = SimpleNamespace(get_rpc_status=lambda: {"protocol_version": protocol},
                                sketch_operation=lambda *args: {"success": True})
@@ -62,3 +62,33 @@ def test_reject_intermediate_and_stale(rpc_module: Any) -> None:
         check_export(doc, "Pad")
     with pytest.raises(ValueError, match="invalid dependency"):
         check_export(doc, "Pocket")
+
+
+@pytest.mark.parametrize("opts", [
+    {"kind": "Hole", "profile": "Guide", "size_mm": False},
+    {"kind": "Pocket", "size_mm": 4},
+    {"kind": "Mirror", "source": "Pilot", "plane": "Z"},
+    {"kind": "PolarPattern", "source": "Pilot", "axis": "Z", "count": 1},
+    {"kind": "LinearPattern", "source": "Pilot", "axis": "X", "count": 3, "pitch_mm": 0},
+    {"kind": "Revolution", "profile": "Ring", "axis": "XY"},
+    {"kind": "Thickness", "index": 0, "size_mm": 2},
+    {"kind": "Pad", "size_mm": 2, "resize": True, "profile": "Extra"},
+    {"kind": "Sweep", "profile": "Circle"},
+    {"kind": "Loft", "profile": "Circle", "section": "x.y"},
+])
+def test_feature_arguments(rpc_module: Any, opts: dict) -> None:
+    from rpc_server.features import validate
+    with pytest.raises(ValueError):
+        validate(dict(body="Body", name="Feature", **opts))
+
+
+def test_feature_needs_trusted_protocol_20(rpc_module: Any) -> None:
+    calls = []
+    listener = SimpleNamespace(get_rpc_status=lambda: {"protocol_version": 19},
+                               part_design=lambda *args: calls.append(args))
+    with running_server(listener) as (host, port):
+        result = FreeCADConnection(host, port).part_design("feature", "Doc", {})
+    assert result["mutation_outcome"] == "not_started" and not calls
+    rpc = rpc_module.FreeCADRPC({"restricted_mode": True})
+    with pytest.raises(Fault, match="RESTRICTED_MODE"):
+        rpc.part_design("feature", "Doc", {})

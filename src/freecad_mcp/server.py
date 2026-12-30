@@ -78,7 +78,7 @@ RESTRICTED_TOOLS = frozenset({
     "create_assembly", "inspect_assembly", "solve_assembly", "set_assembly_joint", "replace_assembly_component",
     "search_components", "insert_component", "audit_component_links",
     "validate_geometry",
-    "create_part_design_plate", "inspect_body", "create_cube_body", "set_edge_finish",
+    "create_part_design_plate", "inspect_body", "create_cube_body", "set_edge_finish", "set_part_design_feature",
     "create_plate_sketches", "create_sketch", "add_sketch_constraint", "inspect_sketch",
     "create_named_parameters", "get_named_parameters", "update_named_parameters",
     "create_plate_parameters", "get_plate_parameters", "update_plate_parameters",
@@ -1014,6 +1014,69 @@ def create_part_design_plate(ctx: Context, doc_name: str,
     Returns the Body tree, Tip, hole checks and properties. Edit with update_plate_parameters.
     """
     return _design("plate", doc_name, values=values or {})
+
+
+@tool
+def set_part_design_feature(
+    ctx: Context,
+    doc_name: str,
+    name: str,
+    kind: Literal[
+        "Pad",
+        "Pocket",
+        "Revolution",
+        "Groove",
+        "Hole",
+        "Mirror",
+        "PolarPattern",
+        "LinearPattern",
+        "Chamfer",
+        "Fillet",
+        "Thickness",
+        "Loft",
+        "Sweep",
+    ],
+    body: str = "Body",
+    profile: str | None = None,
+    section: str | None = None,
+    path: str | None = None,
+    size_mm: StrictFloat | None = None,
+    source: str | None = None,
+    axis: Literal["X", "Y", "Z"] | None = None,
+    plane: Literal["XY", "XZ", "YZ"] | None = None,
+    count: StrictInt | None = None,
+    pitch_mm: StrictFloat | None = None,
+    index: StrictInt | None = None,
+    resize: Annotated[bool, Field(strict=True)] = False,
+) -> CallToolResult:
+    """Append a native feature or explicitly resize by internal name. Use free sketch names.
+    Pad takes profile and size_mm. Pocket takes profile and optional depth (default through).
+    Revolution/Groove take profile and body axis. Hole takes profile and diameter size_mm.
+    Mirror uses source and plane. Patterns use source, axis, total count and for LinearPattern pitch_mm.
+    Chamfer/Fillet take one-based Tip edge index and size_mm. Thickness takes face index and inward size_mm.
+    Loft takes profile and section. Sweep takes profile and path. Resize takes only size_mm alongside identifiers.
+    """
+    fields = dict(
+        profile=profile,
+        section=section,
+        path=path,
+        size_mm=size_mm,
+        source=source,
+        axis=axis,
+        plane=plane,
+        count=count,
+        pitch_mm=pitch_mm,
+        index=index,
+    )
+    return _design(
+        "feature",
+        doc_name,
+        name=name,
+        kind=kind,
+        body=body,
+        resize=resize,
+        **{key: value for key, value in fields.items() if value is not None},
+    )
 
 
 @tool

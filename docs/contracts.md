@@ -1,4 +1,4 @@
-# Tool contracts for RPC 19
+# Tool contracts for RPC 20
 
 [Quick start](../README.md) · [Examples and result formats](tools.md) · [Restricted mode](restricted-mode.md)
 
@@ -66,6 +66,7 @@ An em dash means there are no arguments in that column.
 | `search_components` | Trusted | — | catalog_dir, sku, revision, family |
 | `set_assembly_joint` | Trusted | doc_name, component, enabled | offset_mm, radial_mm |
 | `set_edge_finish` | Trusted | doc_name, body, kind, size_mm | edge_index |
+| `set_part_design_feature` | Trusted | doc_name, name, kind | body, profile, section, path, size_mm, source, axis, plane, count, pitch_mm, index, resize |
 | `solve_assembly` | Trusted | doc_name | — |
 | `start_beam_study` | Trusted | doc_name, obj_name, output_dir, load | young_mpa, poisson, fixed_face, refinement |
 | `update_named_parameters` | Trusted | doc_name | values, add, remove, rename |

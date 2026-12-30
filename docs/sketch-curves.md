@@ -1,6 +1,6 @@
 # Curves and solver diagnostics
 
-Use matching RPC 19 server and addon builds in trusted mode. Open a document
+Use matching RPC 20 (or FC-16 RPC 19) server and addon builds in trusted mode. Open a document
 called `Demo`. Pass the following arguments to `create_sketch` to create a
 slot with a construction centreline.
 

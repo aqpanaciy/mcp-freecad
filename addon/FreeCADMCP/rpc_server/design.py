@@ -41,6 +41,16 @@ def tree(body: Any) -> dict[str, Any]:
         if obj.TypeId in ("PartDesign::Chamfer", "PartDesign::Fillet"):
             prop = FINISH[obj.TypeId.split("::")[1]]
             node.update(base=obj.Base[0].Name, edges=list(obj.Base[1]), size_mm=getattr(obj, prop).Value)
+        if obj.TypeId.startswith("PartDesign::"):
+            node["parents"] = sorted({x.Name for x in obj.OutList if x != body})
+            if obj.TypeId in ("PartDesign::Pad", "PartDesign::Pocket") and obj.Type == "Length":
+                node["size_mm"] = obj.Length.Value
+            if obj.TypeId == "PartDesign::Hole":
+                node["size_mm"] = obj.Diameter.Value
+            if obj.TypeId == "PartDesign::Thickness":
+                node["size_mm"] = obj.Value.Value
+            if obj.TypeId in ("PartDesign::LinearPattern", "PartDesign::PolarPattern"):
+                node["count"] = obj.Occurrences
         nodes.append(node)
     shape = solid(body)
     tip = solid(body.Tip)
@@ -172,6 +182,9 @@ def check_export(doc: Any, name: str) -> None:
 
 
 def design(doc: Any, operation: str, opts: dict) -> dict[str, Any]:
+    if operation == "feature":
+        from rpc_server.features import apply_feature
+        return apply_feature(doc, opts)
     result = {"document": doc.Name, "mutation_outcome": "not_started"}
     try:
         if operation == "inspect":

@@ -23,7 +23,8 @@ from typing import Any
 # Protocol 17 adds revision-bound TechDraw packages.
 # Protocol 18 adds document-scoped named parameters.
 # Protocol 19 adds curve inputs, profile measurements and named sketch dimensions.
-PROTOCOL_VERSION = 19
+# Protocol 20 adds transactional Part Design features.
+PROTOCOL_VERSION = 20
 
 try:
     __version__ = version("mcp-freecad")

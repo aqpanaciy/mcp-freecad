@@ -12,14 +12,14 @@ application. A separate Python server exposes them to the MCP client.
 
 This is the [aqpanaciy fork](https://github.com/aqpanaciy/mcp-freecad) of
 [neka-nat/freecad-mcp](https://github.com/neka-nat/freecad-mcp). The default
-branch, `aqpanaciy`, includes engineering milestones FC-01 through FC-16.
+branch, `aqpanaciy`, includes engineering milestones FC-01 through FC-17.
 **Install both components from the same checkout.** The FC-13 candidate uses the package and command `mcp-freecad` (1.0.0rc1),
-release 1.0.0-rc.1 and RPC 17. This development checkout uses RPC 19 for advanced sketches. See the [installation and rollback guide](docs/release.md).
+release 1.0.0-rc.1 and RPC 17. This development checkout uses RPC 20 for Part Design features. See the [installation and rollback guide](docs/release.md).
 Use a separate environment from upstream. Both distributions import `freecad_mcp`.
 
 | Current scope | Verified configuration |
 | --- | --- |
-| MCP interface | 60 tools in trusted mode, 13 in restricted mode, RPC protocol 19 |
+| MCP interface | 61 tools in trusted mode, 13 in restricted mode, RPC protocol 20 |
 | FreeCAD | Windows GUI and native checks on 26.3 and 1.1.4 |
 | External server | Python 3.12+, CI on 3.12 and 3.13, MCP SDK 1.x and 2.x |
 | End-to-end examples | Two plate revisions, a shaft assembly and a separate CalculiX beam study |
@@ -44,6 +44,7 @@ Use a separate environment from upstream. Both distributions import `freecad_mcp
 | [FC-14](docs/plate-revisions.md) | Release a four-hole plate under user-defined product and revision IDs | Select FCStd and/or STEP, update a copy of the parent tree and verify the chain offline |
 | [FC-15](docs/named-parameters.md) | Store named quantities and expressions in a document | Unit checks, dependency graph, transactional updates and plate bindings |
 | [FC-16](docs/sketch-curves.md) | Build and inspect arcs, ellipses and cubic B-splines | Plane offsets, named dimensions, solver diagnostics and profile checks |
+| [FC-17](docs/part-design.md) | Build and resize native Part Design features | Pads, pockets, turning, holes, patterns, dress-ups, lofts and sweeps |
 
 ## Quick start
 
@@ -128,7 +129,7 @@ Restart the client and try this read-only request.
 > Call `get_rpc_status` and `list_documents`. Report the protocol version,
 > GUI readiness, access mode and project roots. Leave the documents unchanged.
 
-Expect `protocol_version` 19, `version_check` equal to `ok` and
+Expect `protocol_version` 20, `version_check` equal to `ok` and
 `gui_dispatch.ready` equal to `true`. An empty document list is valid.
 If the tools appear but calls fail, check the listener on `127.0.0.1:9875`,
 the token and the active FreeCAD profile. After an update, restart both
@@ -192,7 +193,7 @@ if the source of the package is uncertain.
 
 ## Tool index
 
-The trusted server registers these 60 tools. Check argument schemas in your
+The trusted server registers these 61 tools. Check argument schemas in your
 MCP client or see the [server source](src/freecad_mcp/server.py).
 
 | Task | Tools |
@@ -205,7 +206,7 @@ MCP client or see the [server source](src/freecad_mcp/server.py).
 | [Named parameters](docs/named-parameters.md) | `create_named_parameters`, `get_named_parameters`, `update_named_parameters` |
 | Plate parameters | `create_plate_parameters`, `get_plate_parameters`, `update_plate_parameters` |
 | [Sketcher](docs/sketch-curves.md) | `create_sketch`, `create_plate_sketches`, `add_sketch_constraint`, `inspect_sketch` |
-| Part Design | `create_part_design_plate`, `create_cube_body`, `inspect_body`, `set_edge_finish` |
+| [Part Design](docs/part-design.md) | `set_part_design_feature`, `create_part_design_plate`, `create_cube_body`, `inspect_body`, `set_edge_finish` |
 | Parts and catalogs | `get_parts_list`, `insert_part_from_library`, `search_components`, `insert_component`, `audit_component_links` |
 | Assembly | `create_assembly`, `inspect_assembly`, `solve_assembly`, `set_assembly_joint`, `replace_assembly_component` |
 | FEM | `run_fem_analysis`, `start_beam_study`, `inspect_beam_study`, `cancel_beam_study` |
