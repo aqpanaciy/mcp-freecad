@@ -78,6 +78,7 @@ def build_plate(doc: Any, values: dict[str, float], formulas: dict[str, str]) ->
         sketch.AttachmentSupport = (plane, [""])
         sketch.MapMode = "FlatFace"
         doc.recompute()
+        sketches.require_profile(sketch)
         feature = body.newObject("PartDesign::" + kind, kind)
         feature.Profile = sketch
         if kind == "Pad":

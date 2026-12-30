@@ -1,4 +1,4 @@
-# Tool contracts for RPC 18
+# Tool contracts for RPC 19
 
 [Quick start](../README.md) · [Examples and result formats](tools.md) · [Restricted mode](restricted-mode.md)
 
@@ -12,7 +12,7 @@ An em dash means there are no arguments in that column.
 
 | Tool | Mode | Required | Optional |
 |---|---|---|---|
-| `add_sketch_constraint` | Trusted | doc_name, name, kind, first | second, first_pos, second_pos, value_mm |
+| `add_sketch_constraint` | Trusted | doc_name, name, kind, first | second, first_pos, second_pos, value_mm, parameter |
 | `audit_component_links` | Trusted | doc_name, catalog_dir | — |
 | `cancel_beam_study` | Trusted | run_id | — |
 | `close_document` | Trusted | doc_name | discard_changes |
@@ -24,7 +24,7 @@ An em dash means there are no arguments in that column.
 | `create_part_design_plate` | Trusted | doc_name | values |
 | `create_plate_parameters` | Trusted | doc_name | values |
 | `create_plate_sketches` | Trusted | doc_name | plane |
-| `create_sketch` | Trusted | doc_name, name | plane, lines, circles, construction |
+| `create_sketch` | Trusted | doc_name, name | plane, lines, circles, construction, arcs, ellipses, bsplines, offset_mm, require_closed |
 | `create_spatial_comment` | Trusted | doc_name, text | anchor, kind, author, thread_id, capture_thumbnail, include_screenshot, view_name |
 | `delete_object` | Both | doc_name, obj_name | include_screenshot, view_name |
 | `delete_spatial_comment` | Trusted | doc_name, comment_id | — |
@@ -97,7 +97,7 @@ following rules apply to every tool in the corresponding README group.
 | Exchange and validation | STEP and STL represent geometry. STL coordinates are in mm. Check file creation, import errors, solid count and each validation metric. A failed subprocess does not establish validity. |
 | [Named parameters](named-parameters.md) | Lengths in mm, angles in deg, areas in mm² and dimensionless scalars. Check named references, dimensions, cycles, divisors, consumers and mutation_outcome. |
 | Plate parameters | L, W, T, D, E mean length, width, thickness, diameter and inset in mm. Check units, cyclic references and invalid clearances. |
-| Sketcher | Supply geometry in the sketch plane and dimensional constraint values in mm. Check solver state, degrees of freedom and open or conflicting profiles. |
+| [Sketcher](sketch-curves.md) | Supply geometry in the sketch plane and dimensional constraint values in mm. Check solver state, degrees of freedom and open or conflicting profiles. |
 | Part Design | A managed plate requires an empty document. Check Tip, recompute and solid count. A bad edge index or excessive finish radius can fail the operation. |
 | Parts and catalogs | Resolve SKU, revision and SHA-256. Stop on ambiguous matches, unresolved links or checksum errors. |
 | Assembly | Offsets are axial, clearances in mm and common volumes in mm³. Solver success alone does not exclude collisions. Check interference, conflicts and BOM after a replacement. |

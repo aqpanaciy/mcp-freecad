@@ -231,6 +231,89 @@ async def check_catalog(call: Any, folder: Path, phase: str) -> None:
     (folder / f"catalog-{phase}.json").write_text(json.dumps(history, indent=2))
 
 
+async def check_curves(call: Any, folder: Path, phase: str) -> None:
+    path = str(folder / "allowed" / "AdvancedSketch.FCStd")
+    history = []
+    name = "AdvancedSketch"
+
+    async def invoke(tool: str, **args: Any) -> dict:
+        value = json.loads(await call(tool, doc_name=name, **args))
+        history.append(value)
+        return value
+
+    if phase == "trusted":
+        await call("create_document", name=name)
+        await invoke(
+            "create_sketch",
+            name="Curves",
+            plane="YZ",
+            offset_mm=[7, -3, 11],
+            arcs=[[3, 2, 5, 0, 90]],
+            ellipses=[[25, 10, 8, 3, 30]],
+            bsplines=[[[0, 0], [4, 12], [12, 8], [16, 0]]],
+        )
+        await invoke(
+            "create_sketch",
+            name="Slot",
+            lines=[[0, -5, 30, -5], [30, 5, 0, 5], [0, 0, 30, 0]],
+            construction=[2],
+            arcs=[[30, 0, 5, -90, 180], [0, 0, 5, 90, 180]],
+            require_closed=True,
+        )
+        for changes in ({"arcs": [[0, 0, 0, 0, 90]]}, {"bsplines": [[[0, 0], [1, 1]]]}):
+            bad = await invoke("create_sketch", name="Rejected", error=True, **changes)
+            assert bad["mutation_outcome"] == "not_started"
+        for lines in ([[0, 0, 10, 0]], [[0, 0, 3, 3], [3, 3, 0, 3], [0, 3, 3, 0], [3, 0, 0, 0]]):
+            bad = await invoke(
+                "create_sketch", name="Rejected", lines=lines, require_closed=True, error=True
+            )
+            assert bad["mutation_outcome"] == "rolled_back"
+        await invoke(
+            "create_named_parameters",
+            definitions={"Bore": {"dimension": "length", "value": 5, "positive": True}},
+        )
+        await invoke("create_sketch", name="Linked", circles=[[0, 0, 5]])
+        await invoke(
+            "add_sketch_constraint",
+            name="Linked",
+            kind="Coincident",
+            first=0,
+            first_pos=3,
+            second=-1,
+            second_pos=1,
+        )
+        await invoke(
+            "add_sketch_constraint", name="Linked", kind="Radius", first=0, parameter="Bore"
+        )
+        await invoke("update_named_parameters", values={"Bore": "7 mm"})
+        bad = await invoke(
+            "add_sketch_constraint", name="Linked", kind="Radius", first=0, value_mm=8, error=True
+        )
+        assert (
+            bad["diagnostics"]["solver_state"] == "conflict"
+            and bad["mutation_outcome"] == "rolled_back"
+        )
+        await invoke("save_document_copy", path=path)
+    else:
+        name = json.loads(await call("open_document", path=path))["document_name"]
+    curves = await invoke("inspect_sketch", name="Curves", require_closed=False)
+    assert curves["dof"] > 0 and not curves["solid_ready"]
+    arc, ellipse, curve = curves["geometry"]
+    assert math.dist(arc["world"]["start"], [7, 5, 13]) < 1e-6
+    assert math.dist(ellipse["world"]["center"], [7, 22, 21]) < 1e-6
+    assert math.dist(curve["samples"][2], [8, 7.5, 0]) < 1e-6
+    slot = await invoke("inspect_sketch", name="Slot")
+    assert slot["contour_count"] == 1 and abs(slot["area_mm2"] - 300 - 25 * math.pi) < 1e-4
+    state = await invoke("inspect_sketch", name="Linked")
+    assert (
+        state["fully_constrained"]
+        and len(state["constraints"]) == 2
+        and abs(state["area_mm2"] - 49 * math.pi) < 1e-5
+    )
+    await invoke("close_document", discard_changes=True)
+    (folder / ("curves-" + phase + ".json")).write_text(json.dumps(history, indent=2))
+
+
 async def check_named(call: Any, folder: Path, phase: str) -> None:
     history = []
     path = str(folder / "allowed" / "NamedPlate.FCStd")
@@ -645,6 +728,7 @@ async def exercise(binary: Path, phase: str, env: dict[str, str]) -> None:
                     await check_beam(call, Path(env["FC_TEST_RUN"]))
                 await check_catalog(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_assembly(call, Path(env["FC_TEST_RUN"]), phase)
+                await check_curves(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_named(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_design(call, Path(env["FC_TEST_RUN"]), phase)
                 await check_exchange(call, Path(env["FC_TEST_RUN"]), phase)

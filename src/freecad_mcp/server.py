@@ -1059,33 +1059,48 @@ def create_sketch(ctx: Context, doc_name: str, name: str,
                   plane: Literal["XY", "XZ", "YZ"] = "XY",
                   lines: list[list[StrictFloat]] | None = None,
                   circles: list[list[StrictFloat]] | None = None,
-                  construction: list[StrictInt] | None = None) -> CallToolResult:
-    """Create an unconstrained sketch in mm. Lines [x1,y1,x2,y2] precede circles [x,y,radius].
-    Construction contains zero-based geometry indices. Inspect before using as a profile.
+                  construction: list[StrictInt] | None = None,
+                  arcs: list[list[StrictFloat]] | None = None,
+                  ellipses: list[list[StrictFloat]] | None = None,
+                  bsplines: list[list[list[StrictFloat]]] | None = None,
+                  offset_mm: list[StrictFloat] | None = None,
+                  require_closed: Annotated[bool, Field(strict=True)] = False) -> CallToolResult:
+    """Create local geometry in mm, in this zero-based order: lines [x1,y1,x2,y2],
+    circles [x,y,r], arcs [x,y,r,start_deg,positive_sweep_deg], ellipses
+    [x,y,major_radius,minor_radius,angle_deg], cubic B-splines with 4-64 [x,y] poles each.
+    Construction lists excluded indices. offset_mm is a world XYZ translation.
+    Set require_closed to roll back an invalid profile.
     """
+    extra = {key: value for key, value in (("arcs", arcs), ("ellipses", ellipses),
+             ("bsplines", bsplines), ("offset_mm", offset_mm)) if value is not None}
+    if require_closed:
+        extra["require_closed"] = True
     return _sketch("create", doc_name, name=name, plane=plane, lines=lines or [],
-                   circles=circles or [], construction=construction or [])
+                   circles=circles or [], construction=construction or [], **extra)
 
 
 @tool
 def add_sketch_constraint(ctx: Context, doc_name: str, name: str,
                           kind: Literal["Coincident", "Horizontal", "Vertical", "Equal",
-                                        "DistanceX", "DistanceY", "Diameter"],
+                                        "DistanceX", "DistanceY", "Diameter", "Radius"],
                           first: StrictInt, second: StrictInt | None = None,
                           first_pos: StrictInt | None = None, second_pos: StrictInt | None = None,
-                          value_mm: StrictFloat | None = None) -> CallToolResult:
+                          value_mm: StrictFloat | None = None,
+                          parameter: StrictStr | None = None) -> CallToolResult:
     """Add one constraint and roll back solver failures. Geometry indices start at zero.
-    Positions 1/2 mean start/end, 3 circle center. Origin is second=-1, second_pos=1.
+    Positions 1/2 mean line or arc ends, 3 circle or arc center. Origin is second=-1, second_pos=1.
+    Give parameter instead of value_mm to bind a named length. Radius supports arcs and circles.
     DistanceX/Y without first_pos dimension a line, otherwise a point from the origin.
     """
     return _sketch("constrain", doc_name, name=name, kind=kind, first=first, second=second,
-                   first_pos=first_pos, second_pos=second_pos, value_mm=value_mm)
+                   first_pos=first_pos, second_pos=second_pos, value_mm=value_mm,
+                   **({"parameter": parameter} if parameter is not None else {}))
 
 
 @tool
 def inspect_sketch(ctx: Context, doc_name: str, name: str,
                    require_closed: Annotated[bool, Field(strict=True)] = True) -> CallToolResult:
-    """Report local geometry, degrees of freedom, constraints and profile errors.
+    """Report local and world geometry, solver state, constraint IDs, contours, area and errors.
     Solver conflict numbers start at one. Use require_closed=false for unfinished profiles.
     """
     return _sketch("inspect", doc_name, name=name, require_closed=require_closed)

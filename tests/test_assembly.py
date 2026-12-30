@@ -13,7 +13,7 @@ from test_rpc_concurrency import running_server
 from test_rpc_handlers import rpc_module  # noqa: F401
 
 
-@pytest.mark.parametrize("protocol", [14, 19, "15", None, True])
+@pytest.mark.parametrize("protocol", [14, 20, "15", None, True])
 def test_assembly_protocol(protocol: Any) -> None:
     calls = []
     listener = SimpleNamespace(get_rpc_status=lambda: {"protocol_version": protocol},
@@ -23,7 +23,7 @@ def test_assembly_protocol(protocol: Any) -> None:
     assert result["mutation_outcome"] == "not_started" and not calls
 
 
-@pytest.mark.parametrize("protocol", [14, 15, 16, 17, 18])
+@pytest.mark.parametrize("protocol", [14, 15, 16, 17, 18, 19])
 def test_catalog_compatibility(protocol: int) -> None:
     listener = SimpleNamespace(get_rpc_status=lambda: {"protocol_version": protocol},
                                component_catalog=lambda *args: {"success": True})

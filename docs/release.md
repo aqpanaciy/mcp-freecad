@@ -74,7 +74,7 @@ Keep the entire `.mcp-freecad` directory, including old environments.
    from the same shell with `& "$bin/FreeCAD.exe"`. Start RPC manually,
    enable Auto-Start Server and restart FreeCAD to check it again.
 3. Restart the client. Call `get_rpc_status` and `list_documents`. Check
-   addon version, protocol 17 for the FC-13 candidate (18 on FC-15), ready GUI, trusted mode, authentication,
+   addon version, protocol 17 for the FC-13 candidate (18 on FC-15, 19 on FC-16), ready GUI, trusted mode, authentication,
    loopback only and the exact roots. The protocol alone cannot distinguish
    all fork builds. Verify the commit in the installed pair. For restricted trials use the
    [two-sided configuration](restricted-mode.md), expect 13 tools and switch

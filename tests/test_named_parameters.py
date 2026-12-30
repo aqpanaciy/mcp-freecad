@@ -12,7 +12,7 @@ from freecad_mcp.freecad_client import FreeCADConnection
 rpc_module = rpc_fixture
 
 
-@pytest.mark.parametrize("protocol", [17, 18, 19, None, "18", True])
+@pytest.mark.parametrize("protocol", [17, 18, 19, 20, None, "18", True])
 def test_named_admission(protocol):
     calls = []
     listener = SimpleNamespace(
@@ -21,8 +21,8 @@ def test_named_admission(protocol):
     )
     with running_server(listener) as (host, port):
         result = FreeCADConnection(host, port).named_parameters("read", "Doc", {})
-    assert result["success"] == (protocol == 18)
-    assert calls == ([("read", "Doc", {})] if protocol == 18 else [])
+    assert result["success"] == (protocol in (18, 19))
+    assert calls == ([("read", "Doc", {})] if protocol in (18, 19) else [])
 
 
 def test_restricted(rpc_module):

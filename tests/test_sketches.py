@@ -10,7 +10,7 @@ from test_rpc_concurrency import running_server
 from test_rpc_handlers import rpc_module  # noqa: F401
 
 
-@pytest.mark.parametrize("protocol", [11, 19, "12", None, True])
+@pytest.mark.parametrize("protocol", [11, 20, "12", None, True])
 def test_require_sketch_protocol(protocol: Any) -> None:
     calls = []
     listener = SimpleNamespace(get_rpc_status=lambda: {"protocol_version": protocol},
@@ -20,7 +20,7 @@ def test_require_sketch_protocol(protocol: Any) -> None:
     assert result["mutation_outcome"] == "not_started" and not calls
 
 
-@pytest.mark.parametrize("protocol", [11, 12, 13, 14, 15, 16, 17, 18])
+@pytest.mark.parametrize("protocol", [11, 12, 13, 14, 15, 16, 17, 18, 19])
 def test_plate_compatibility(protocol: int) -> None:
     listener = SimpleNamespace(get_rpc_status=lambda: {"protocol_version": protocol},
                                plate_parameters=lambda *args: {"success": True})
@@ -86,3 +86,32 @@ def test_invalid_constraint(sketch: Any, options: dict) -> None:
     from rpc_server.sketches import constraint_args
     with pytest.raises(ValueError):
         constraint_args(sketch, options)
+
+
+@pytest.mark.parametrize("opts", [
+    {"arcs": [[0, 0, 0, 0, 90]]}, {"arcs": [[0, 0, 1, 0, 360]]},
+    {"arcs": [[0, 0, 1, float("nan"), 90]]}, {"ellipses": [[0, 0, 1, 2, 0]]},
+    {"ellipses": [[0, 0, 2, 0, 30]]}, {"offset_mm": [1, 2]},
+    {"bsplines": [[[0,0], [1,1], [1,1], [2,0]]]},
+    {"bsplines": [[[0,0], [1,1], [2,1], [0,0]]]},
+    {"bsplines": [[[0,0], [1,1], [2,1], [False,0]]]},
+    {"bsplines": [[[0,0], [1,1], [2,1]]]},
+])
+def test_bad_curve_inputs(rpc_module: Any, opts: dict) -> None:
+    from rpc_server.sketches import validate_geometry
+    with pytest.raises(ValueError):
+        validate_geometry([], [[0,0,2]], [], **opts)
+
+
+def test_legacy_addon_cannot_ignore_new_arguments() -> None:
+    calls = []
+    listener = SimpleNamespace(get_rpc_status=lambda: {"protocol_version": 18},
+                               sketch_operation=lambda *args: calls.append(args) or {"success":True})
+    with running_server(listener) as (host, port):
+        client = FreeCADConnection(host, port)
+        for opts in ({"arcs": [[0,0,5,0,90]]}, {"require_closed": True}, {"offset_mm":[1,2,3]},
+                     {"parameter": "Bore"}, {"kind": "Radius"}):
+            result = client.sketch_operation("create", "Doc", opts)
+            assert result["mutation_outcome"] == "not_started" and not calls
+        assert client.sketch_operation("inspect", "Doc", {"name":"Legacy"})["success"]
+        assert len(calls) == 1

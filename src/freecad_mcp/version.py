@@ -22,7 +22,8 @@ from typing import Any
 # Protocol 16 adds cantilever studies.
 # Protocol 17 adds revision-bound TechDraw packages.
 # Protocol 18 adds document-scoped named parameters.
-PROTOCOL_VERSION = 18
+# Protocol 19 adds curve inputs, profile measurements and named sketch dimensions.
+PROTOCOL_VERSION = 19
 
 try:
     __version__ = version("mcp-freecad")

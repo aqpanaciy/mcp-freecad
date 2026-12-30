@@ -5,31 +5,34 @@ import math
 import re
 from typing import Any
 
+from rpc_server.curves import (
+    ARC, CIRCLE, ELLIPSE, LINE, SPLINE, TOL, add_curves, describe, number, validate_geometry,
+)
 from rpc_server.parameters import TABLE, snapshot
 
 PLANES = {"XY": ((1, 0, 0), 0), "XZ": ((1, 0, 0), 90), "YZ": ((1, 1, 1), 120)}
 PLATE = ("BaseSketch", "HoleSketch")
-LINE = "Part::GeomLineSegment"
-CIRCLE = "Part::GeomCircle"
-TOL = 1e-7
 
 
-def profile_errors(sketch: Any) -> list[dict[str, Any]]:
-    """Check all non-construction endpoints and edge pairs in sketch coordinates."""
+
+def profile(sketch: Any) -> tuple[list[dict], int, float | None]:
+    """Check the non-construction contours independently of solver freedom."""
+    import Part
+
     edges = {}
     endpoints = []
     issues = []
     for i, g in enumerate(sketch.Geometry):
         if sketch.getConstruction(i):
             continue
-        if g.TypeId not in (LINE, CIRCLE):
+        if g.TypeId not in (LINE, CIRCLE, ARC, ELLIPSE, SPLINE):
             issues.append({"code": "UNSUPPORTED_GEOMETRY", "elements": [i]})
             continue
         edges[i] = g.toShape()
-        if g.TypeId == LINE:
+        if g.TypeId in (LINE, ARC, SPLINE):
             endpoints.extend([(i, g.StartPoint), (i, g.EndPoint)])
     if not edges and not issues:
-        return [{"code": "EMPTY_PROFILE", "elements": []}]
+        return [{"code": "EMPTY_PROFILE", "elements": []}], 0, None
     for i, point in endpoints:
         matches = [j for j, other in endpoints if i != j and (point - other).Length <= TOL]
         if len(matches) != 1:
@@ -42,45 +45,95 @@ def profile_errors(sketch: Any) -> list[dict[str, Any]]:
             distance, pairs, _ = first.distToShape(second)
             if distance > TOL:
                 continue
-            # A contact is legal only at a common endpoint of two line segments.
+            # A contact is legal only at a common endpoint of two open edges.
             def endpoint(idx: int, p: Any) -> bool:
                 return any(k == idx and (q - p).Length <= TOL for k, q in endpoints)
 
             if (not pairs or any(not endpoint(i, a) or not endpoint(j, b) for a, b in pairs)
                     or first.common(second).Edges):
                 issues.append({"code": "SELF_INTERSECTION", "elements": [i, j]})
-    return issues
+    if issues:
+        return issues, 0, None
+    try:
+        wires = [Part.Wire(group) for group in Part.sortEdges(list(edges.values()))]
+        if not all(w.isClosed() and w.isValid() for w in wires):
+            raise ValueError("Invalid wire")
+        face = Part.makeFace(wires, "Part::FaceMakerBullseye")
+        if not face.Faces or not face.isValid() or face.Area <= TOL**2:
+            raise ValueError("Invalid face")
+        face.check(True)
+        return [], len(wires), face.Area
+    except Exception as exc:
+        return [{"code": "INVALID_FACE", "elements": list(edges), "error": str(exc)}], 0, None
+
+
+def degrees_of_freedom(sketch: Any) -> int:
+    """FreeCAD 1.1 may leave the DoF cache at zero after reopening a free sketch."""
+    if sketch.DoF or sketch.FullyConstrained or not sketch.GeometryCount:
+        return sketch.DoF
+    if (sketch.ConflictingConstraints or sketch.RedundantConstraints
+            or sketch.PartiallyRedundantConstraints or sketch.MalformedConstraints
+            or {"Touched", "Invalid"} & set(sketch.State)):
+        return sketch.DoF
+    import FreeCAD as App
+
+    # solve() may touch geometry. Solve a detached snapshot of local geometry
+    # and evaluated constraints, never the source or its expression owners.
+    if sketch.ExternalGeometry or any(d.HasPendingTransaction for d in App.listDocuments().values()):
+        raise ValueError("Recompute the sketch and finish pending transactions before inspection.")
+    previous = App.ActiveDocument
+    temp = App.newDocument("McpDofProbe", hidden=True)
+    try:
+        probe = temp.addObject("Sketcher::SketchObject", "Probe")
+        for i, geometry in enumerate(sketch.Geometry):
+            probe.addGeometry(geometry,sketch.getConstruction(i))
+        if sketch.ConstraintCount:
+            probe.addConstraint(list(sketch.Constraints))
+        if probe.solve() != 0:
+            raise ValueError("Cannot determine degrees of freedom from the reopened sketch.")
+        return probe.DoF
+    finally:
+        App.closeDocument(temp.Name)
+        if previous is not None and App.ActiveDocument != previous:
+            App.setActiveDocument(previous.Name)
 
 
 def report(sketch: Any, status: int | None = None) -> dict[str, Any]:
-    geometry = []
-    for i, g in enumerate(sketch.Geometry):
-        item = {"index": i, "type": g.TypeId, "construction": sketch.getConstruction(i)}
-        if g.TypeId == LINE:
-            item.update(start=list(g.StartPoint), end=list(g.EndPoint))
-        elif g.TypeId == CIRCLE:
-            item.update(center=list(g.Location), diameter=2 * g.Radius)
-        geometry.append(item)
+    placement = sketch.getGlobalPlacement()
+    geometry = [describe(sketch,i,g,placement) for i,g in enumerate(sketch.Geometry)]
     constraints = [{"index": i, "number": i + 1, "type": c.Type, "first": c.First,
                     "first_pos": c.FirstPos, "second": c.Second, "second_pos": c.SecondPos,
                     "value": c.Value} for i, c in enumerate(sketch.Constraints)]
-    errors = profile_errors(sketch)
+    errors, contours, area = profile(sketch)
     conflicts = list(sketch.ConflictingConstraints)
     redundant = list(sketch.RedundantConstraints) + list(sketch.PartiallyRedundantConstraints)
     malformed = list(sketch.MalformedConstraints)
     stale = [obj.Name for obj in sketch.OutListRecursive if {"Invalid", "Touched"} & set(obj.State)]
-    ok = not (status or conflicts or redundant or malformed or stale or sketch.DoF < 0
+    dof = degrees_of_freedom(sketch) if status is None else sketch.DoF
+    ok = not (status or conflicts or redundant or malformed or stale or dof < 0
               or {"Invalid", "Touched"} & set(sketch.State))
-    return {"sketch": sketch.Name, "unit": "mm", "frame": "sketch", "geometry": geometry,
+    fully = ok and sketch.FullyConstrained and dof == 0
+    solver = ("conflict" if conflicts else "redundant" if redundant else
+              "invalid" if not ok else "fully_constrained" if fully else "under_constrained")
+    return {"solver_state": solver, "contour_count": contours, "area_mm2": area,
+            "origin_mm": list(placement.Base), "solid_ready": ok and not errors,
+            "sketch": sketch.Name, "unit": "mm", "frame": "sketch", "geometry": geometry,
             "constraints": constraints, "expressions": dict(sketch.ExpressionEngine),
-            "state": list(sketch.State), "stale_dependencies": stale, "rotation_xyzw": list(sketch.Placement.Rotation.Q),
-            "solver_code": status, "dof": sketch.DoF, "conflicts": conflicts,
+            "state": list(sketch.State), "stale_dependencies": stale, "rotation_xyzw": list(placement.Rotation.Q),
+            "solver_code": status, "dof": dof, "conflicts": conflicts,
             "redundant": redundant, "malformed": malformed, "solver_ok": ok,
-            "fully_constrained": ok and sketch.FullyConstrained and sketch.DoF == 0,
+            "fully_constrained": fully,
             "closed_profile": not errors, "profile_errors": errors}
 
 
-def build(doc: Any, name: str, plane: str, lines: list, circles: list, construction: list) -> Any:
+def require_profile(sketch: Any) -> None:
+    data = report(sketch)
+    if not data["solid_ready"]:
+        raise ValueError(f"{sketch.Name}: invalid profile or solver: {data['profile_errors']}")
+
+
+def build(doc: Any, name: str, plane: str, lines: list, circles: list, construction: list,
+          **curves: Any) -> Any:
     import FreeCAD as App
     import Part
     import Sketcher  # noqa: F401
@@ -89,11 +142,13 @@ def build(doc: Any, name: str, plane: str, lines: list, circles: list, construct
     sketch = doc.addObject("Sketcher::SketchObject", name)
     if sketch.Name != name:
         raise ValueError(f"FreeCAD renamed {name}.")
-    sketch.Placement = App.Placement(App.Vector(), App.Rotation(App.Vector(*axis), angle))
+    sketch.Placement = App.Placement(App.Vector(*curves.get("offset_mm",[0,0,0])), App.Rotation(App.Vector(*axis), angle))
     for i, (x, y, u, v) in enumerate(lines):
         sketch.addGeometry(Part.LineSegment(App.Vector(x, y, 0), App.Vector(u, v, 0)), i in construction)
     for i, (x, y, radius) in enumerate(circles, len(lines)):
         sketch.addGeometry(Part.Circle(App.Vector(x, y, 0), App.Vector(0, 0, 1), radius), i in construction)
+    add_curves(sketch, construction, curves.get("arcs", []), curves.get("ellipses", []),
+               curves.get("bsplines", []))
     return sketch
 
 
@@ -132,24 +187,6 @@ def plate(doc: Any, plane: str, params: dict) -> list:
     return [base, holes]
 
 
-def number(x: Any) -> bool:
-    return type(x) in (float, int) and math.isfinite(x)
-
-
-def validate_geometry(lines: list, circles: list, construction: list) -> None:
-    if not all(isinstance(v, list) for v in (lines, circles, construction)):
-        raise ValueError("Expected arrays.")
-    size = len(lines) + len(circles)
-    if not size or any(type(i) is not int or not 0 <= i < size for i in construction):
-        raise ValueError("Empty sketch or invalid construction index.")
-    for row in lines:
-        if len(row) != 4 or not all(map(number, row)) or math.dist(row[:2], row[2:]) <= TOL:
-            raise ValueError("Expected a non-degenerate line [x1,y1,x2,y2].")
-    for row in circles:
-        if len(row) != 3 or not all(map(number, row)) or row[2] <= TOL:
-            raise ValueError("Expected a circle [x,y,positive radius].")
-
-
 def constraint_args(sketch: Any, opts: dict) -> tuple:
     kind = opts["kind"]
     i, j = opts["first"], opts.get("second")
@@ -161,7 +198,7 @@ def constraint_args(sketch: Any, opts: dict) -> tuple:
         return sketch.Geometry[index].TypeId
 
     def position(typ: str, pos: int) -> bool:
-        return type(pos) is int and ((typ == LINE and pos in (1, 2)) or (typ == CIRCLE and pos == 3))
+        return type(pos) is int and ((typ in (LINE, ARC) and pos in (1, 2)) or (typ in (CIRCLE, ARC) and pos == 3))
 
     typ = geometry(i)
     if kind in ("Horizontal", "Vertical") and typ == LINE:
@@ -175,6 +212,8 @@ def constraint_args(sketch: Any, opts: dict) -> tuple:
             return kind, i, a, j, b
     value = opts.get("value_mm")
     if number(value):
+        if kind == "Radius" and typ in (CIRCLE, ARC) and value > 0:
+            return kind, i, float(value)
         if kind == "Diameter" and typ == CIRCLE and value > 0:
             return kind, i, float(value)
         if kind in ("DistanceX", "DistanceY"):
@@ -213,6 +252,17 @@ def sketches(doc: Any, operation: str, opts: dict) -> dict[str, Any]:
                 if not valid:
                     result.update(code="INVALID_SKETCH", error=f"Check {name} solver and profile errors.")
                 return dict(result, success=valid, **data)
+            expression = None
+            if opts.get("parameter") is not None:
+                from rpc_server.named_parameters import inspect
+                key = opts["parameter"]
+                row = inspect(doc)["parameters"].get(key)
+                if (not row or row["dimension"] != "length" or opts.get("value_mm") is not None
+                        or opts["kind"] not in ("DistanceX", "DistanceY", "Diameter", "Radius")):
+                    raise ValueError("Supply one named length instead of value_mm for a dimension.")
+                prop = row["property"]
+                expression = prop if "." in prop else "McpParameters." + prop
+                opts = dict(opts, value_mm=row["value"])
             args = constraint_args(sketch, opts)
             before = report(sketch)
             if not before["solver_ok"]:
@@ -226,7 +276,8 @@ def sketches(doc: Any, operation: str, opts: dict) -> dict[str, Any]:
             else:
                 if not re.fullmatch("[A-Za-z][A-Za-z0-9_]*", name):
                     raise ValueError("Invalid sketch name.")
-                validate_geometry(opts["lines"], opts["circles"], opts["construction"])
+                curves = {k: opts[k] for k in ("arcs","ellipses","bsplines","offset_mm") if k in opts}
+                validate_geometry(opts["lines"], opts["circles"], opts["construction"], **curves)
             if any(doc.getObject(n) is not None for n in (PLATE if operation == "plate" else [name])):
                 raise ValueError("Sketch name already in use.")
         else:
@@ -240,9 +291,9 @@ def sketches(doc: Any, operation: str, opts: dict) -> dict[str, Any]:
             if operation == "plate":
                 targets = plate(doc, plane, params)
             elif operation == "create":
-                targets = [build(doc, name, plane, opts["lines"], opts["circles"], opts["construction"])]
+                targets = [build(doc, name, plane, opts["lines"], opts["circles"], opts["construction"], **curves)]
             else:
-                result["constraint_index"] = bind(sketch, *args)
+                result["constraint_index"] = bind(sketch, *args, expression=expression)
                 targets = [sketch]
             for target in targets:
                 code = target.solve()
@@ -253,6 +304,9 @@ def sketches(doc: Any, operation: str, opts: dict) -> dict[str, Any]:
             # Calling solve() again after recompute leaves the sketch Touched on 26.3.
             reports = [report(target, 0) for target in targets]
             for data in reports:
+                if operation == "create" and opts.get("require_closed") and not data["closed_profile"]:
+                    result["diagnostics"] = data
+                    raise ValueError("Closed profile required.")
                 if not data["solver_ok"] or (operation == "plate" and not (
                         data["fully_constrained"] and data["closed_profile"])):
                     result["diagnostics"] = data
