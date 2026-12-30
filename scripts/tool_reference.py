@@ -37,7 +37,7 @@ async def discover(restricted: bool) -> dict:
 async def generate() -> str:
     all_tools = await discover(False)
     limited = await discover(True)
-    if (len(all_tools), len(limited)) != (70, 13) or not limited.keys() <= all_tools.keys():
+    if (len(all_tools), len(limited)) != (72, 13) or not limited.keys() <= all_tools.keys():
         raise ValueError("Check the release inventory before changing the baseline")
     for name in limited:
         if limited[name][:2] != all_tools[name][:2]:

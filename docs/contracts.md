@@ -64,6 +64,7 @@ An em dash means there are no arguments in that column.
 | `measure_distance` | Both | doc_name, obj_name, other_obj_name | — |
 | `open_document` | Trusted | path | — |
 | `propose_spatial_comment_resolution` | Trusted | doc_name, comment_id, resolution_note | — |
+| `publish_model_sheet` | Trusted | source, profile, revision, directory, issue_id | paper, main_view, scale, previous, confirm |
 | `reassign_geometry_reference` | Trusted | doc_name, obj_name, reference, choice | confirm |
 | `reload_document` | Trusted | doc_name | — |
 | `replace_assembly_component` | Trusted | doc_name, component, catalog_dir, sku, revision, sha256 | — |
@@ -81,6 +82,7 @@ An em dash means there are no arguments in that column.
 | `update_plate_parameters` | Trusted | doc_name, values | — |
 | `validate_geometry` | Trusted | path, spec | timeout |
 | `verify_drawing_package` | Trusted | doc_name, revision, directory | — |
+| `verify_model_sheet` | Trusted | source, profile, revision, directory, issue_id | — |
 | `verify_requirements` | Trusted | path, requirements | timeout |
 
 <!-- discovery -->

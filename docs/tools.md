@@ -2,7 +2,9 @@
 
 [Back to README](../README.md) · [Configuration](configuration.md) · [Code execution](execution.md)
 
-See [the full tool reference](contracts.md) for all 70 tools, required inputs and access modes.
+See [the full tool reference](contracts.md) for all 72 tools, required inputs and access modes.
+
+See [model-bound sheets](model-sheet.md) for publication and recovery examples.
 
 ## Selected tools
 

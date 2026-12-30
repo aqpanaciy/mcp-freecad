@@ -12,14 +12,14 @@ application. A separate Python server exposes them to the MCP client.
 
 This is the [aqpanaciy fork](https://github.com/aqpanaciy/mcp-freecad) of
 [neka-nat/freecad-mcp](https://github.com/neka-nat/freecad-mcp). The default
-branch, `aqpanaciy`, includes engineering milestones FC-01 through FC-22.
+branch, `aqpanaciy`, includes engineering milestones FC-01 through FC-23.
 **Install both components from the same checkout.** The FC-13 candidate uses the package and command `mcp-freecad` (1.0.0rc1),
 release 1.0.0-rc.1 and RPC 17. This development checkout uses RPC 21 for geometric references. See the [installation and rollback guide](docs/release.md).
 Use a separate environment from upstream. Both distributions import `freecad_mcp`.
 
 | Current scope | Verified configuration |
 | --- | --- |
-| MCP interface | 70 tools in trusted mode, 13 in restricted mode, RPC protocol 21 |
+| MCP interface | 72 tools in trusted mode, 13 in restricted mode, RPC protocol 21 |
 | FreeCAD | Windows GUI and native checks on 26.3 and 1.1.4 |
 | External server | Python 3.12+, CI on 3.12 and 3.13, MCP SDK 1.x and 2.x |
 | End-to-end examples | Two plate revisions, a shaft assembly and a separate CalculiX beam study |
@@ -52,6 +52,7 @@ For selected-solid studies, check the [Gmsh setup for Windows 26.3](docs/static-
 | [FC-20](docs/catalog.md) | Publish and search local fasteners, bearings and profiles | Exact size filters, immutable revisions and portable component links |
 | [FC-21](docs/spatial-assembly.md) | Build and drive spatial assembly trees | Fixed, revolute and slider joints, subassemblies, pair checks and two BOM views |
 | [FC-22](docs/static-study.md) | Run a linear static study on one selected solid | Three Gmsh meshes, CalculiX fields, convergence, reaction balance and stale result checks |
+| [FC-23](docs/model-sheet.md) | Issue and verify model-bound TechDraw sheets | P3, P5, P6 and A3, two formats, measured dimensions, section and BOM leaders |
 
 ## Quick start
 
@@ -200,7 +201,7 @@ if the source of the package is uncertain.
 
 ## Tool index
 
-The trusted server registers these 70 tools. Check argument schemas in your
+The trusted server registers these 72 tools. Check argument schemas in your
 MCP client or see the [server source](src/freecad_mcp/server.py).
 
 | Task | Tools |
@@ -218,7 +219,7 @@ MCP client or see the [server source](src/freecad_mcp/server.py).
 | [Parts and catalogs](docs/catalog.md) | `get_parts_list`, `insert_part_from_library`, `search_components`, `insert_component`, `audit_component_links` |
 | Assembly | `create_assembly`, `create_spatial_assembly`, `drive_spatial_assembly`, `inspect_assembly`, `solve_assembly`, `set_assembly_joint`, `replace_assembly_component` |
 | FEM | `run_fem_analysis`, `start_beam_study`, `inspect_beam_study`, `cancel_beam_study`, `start_static_study`, `inspect_static_study`, `cancel_static_study` |
-| Drawings | `export_drawing_package`, `verify_drawing_package` |
+| Drawings | `export_drawing_package`, `verify_drawing_package`, `publish_model_sheet`, `verify_model_sheet` |
 | Spatial review | `get_current_selection_anchor`, `create_spatial_comment`, `list_spatial_comments`, `propose_spatial_comment_resolution`, `delete_spatial_comment` |
 | Python execution | `execute_code`, `execute_code_async`, `execute_code_headless` |
 

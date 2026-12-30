@@ -73,7 +73,7 @@ FemTimeout = Annotated[int, Field(strict=True, gt=0, le=2**31 - 1)]
 state = ServerState()
 
 RESTRICTED_TOOLS = frozenset({
-    "export_drawing_package", "verify_drawing_package",
+    "export_drawing_package", "verify_drawing_package", "publish_model_sheet", "verify_model_sheet",
     "start_beam_study", "inspect_beam_study", "cancel_beam_study",
     "start_static_study", "inspect_static_study", "cancel_static_study",
     "create_assembly", "inspect_assembly", "solve_assembly", "set_assembly_joint", "replace_assembly_component",
@@ -825,15 +825,76 @@ def get_objects(
     )
 
 
-def _drawing(action: str, doc_name: str, revision: str, directory: str) -> CallToolResult:
+def _drawing(action: str, doc_name: str, revision: str, directory: str, **options: Any) -> CallToolResult:
     try:
         result = get_freecad_connection().drawing_package(
-            action, dict(doc_name=doc_name, revision=revision, directory=directory))
+            action, dict(doc_name=doc_name, revision=revision, directory=directory, **options))
     except Exception as exc:
         result = dict(success=False, code="DRAWING_RPC_FAILED", mutation_outcome="partial_or_unknown",
                       error=f"{exc}. Check listener and output before retrying.")
     return CallToolResult(content=json_response(result), structuredContent=result,
                           isError=not result.get("success", False))
+
+
+@tool
+def publish_model_sheet(
+    ctx: Context,
+    source: str,
+    profile: Literal["P3", "P5", "P6", "A3"],
+    revision: str,
+    directory: str,
+    issue_id: str,
+    paper: Literal["A4", "A3"] = "A4",
+    main_view: Literal["Auto", "Front", "Top", "Right"] = "Auto",
+    scale: StrictFloat | None = None,
+    previous: str | None = None,
+    confirm: dict[str, Any] | None = None,
+) -> CallToolResult:
+    """Issue a TechDraw FCStd, PDF and SVG from a closed saved source under project roots.
+
+    Use a unique issue_id in an existing output directory. Set previous to the last
+    package path to refresh dimensions and retain orientation. On LOST_REFERENCE
+    review the candidate and pass it as confirm only after explicit approval.
+    Recover lost responses with verify_model_sheet before retrying.
+    """
+    return _drawing(
+        "sheet_export",
+        "",
+        revision,
+        directory,
+        source=source,
+        profile=profile,
+        issue_id=issue_id,
+        paper=paper,
+        main_view=main_view,
+        scale=scale,
+        previous=previous,
+        confirm=confirm,
+    )
+
+
+@tool
+def verify_model_sheet(
+    ctx: Context,
+    source: str,
+    profile: Literal["P3", "P5", "P6", "A3"],
+    revision: str,
+    directory: str,
+    issue_id: str,
+) -> CallToolResult:
+    """Reopen a closed source and its sheet. Check hashes, measured values and projection settings.
+
+    Supply the same parent directory and issue_id as at publication.
+    """
+    return _drawing(
+        "sheet_verify",
+        "",
+        revision,
+        directory,
+        source=source,
+        profile=profile,
+        issue_id=issue_id,
+    )
 
 
 @tool

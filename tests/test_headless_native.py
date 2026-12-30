@@ -59,6 +59,36 @@ def test_native_fem_repeated_solve_and_atomic_creation() -> None:
     assert "NATIVE_FEM_OK" in reply["output"], reply
 
 
+def test_native_sheet_reference_removal() -> None:
+    addon = Path(__file__).resolve().parents[1] / "addon/FreeCADMCP"
+    code = f"""
+import sys
+import FreeCAD as App, Part
+sys.path.insert(0, {str(addon)!r})
+from rpc_server.model_sheet import describe, SheetError
+doc = App.newDocument()
+body = doc.addObject('Part::Feature', 'Body')
+plate = Part.makeBox(150,90,12)
+for x,y in [(15,15),(135,15),(15,75),(135,75)]:
+    plate = plate.cut(Part.makeCylinder(4,12,App.Vector(x,y,0)))
+body.Shape = plate
+doc.recompute()
+options = dict(profile='P3', paper='A4', main_view='Auto', revision='R1')
+assert describe(App,doc,options,'fixture')[0]['dimensions_mm']['H4  Y']==75
+body.Shape = plate.fuse(Part.makeCylinder(4,12,App.Vector(135,75,0))).removeSplitter()
+doc.recompute()
+try:
+    describe(App,doc,options,'changed')
+except SheetError as exc:
+    assert exc.code=='LOST_REFERENCE' and len(exc.details['candidates'])==3
+    print('REMOVAL_OK')
+else:
+    raise AssertionError('missing hole accepted')
+"""
+    reply = run_headless(code, 60, COMMAND)
+    assert reply["success"] and "REMOVAL_OK" in reply["output"], reply
+
+
 def test_native_property_contracts() -> None:
     root = Path(__file__).resolve().parents[1]
     scenario = root / "tests/native/property_scenario.py"
