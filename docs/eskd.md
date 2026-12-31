@@ -1,4 +1,4 @@
-# FC-24 training drafts · ESKD-0.1
+# FC-24 training drafts · ESKD-0.2
 
 **Prototype awaiting specialist review.** This is a narrow Russian-language
 training example. Neither operation approves a drawing or certifies ESKD
@@ -8,6 +8,14 @@ Use a matching FC-24 server and GUI addon in trusted mode (RPC 21). Use
 trusted, closed FCStd files and an existing destination under the configured
 project roots. Both tools open and close documents in the GUI thread. The
 source is never saved. Dimensions and offsets are in mm.
+
+## Moving from 0.1
+
+The new training profile requires a nonblank `organization` value for field 9.
+The example uses a fictitious training office. Supply the actual developer for
+your own exercise. Field 35 uses the supplied document revision. The template
+version and draft status are outside the title block. Preserve 0.1 files and
+verify them with the original pair. Use fresh IDs to regenerate with 0.2.
 
 ## Issue a draft
 
@@ -24,6 +32,7 @@ inputs. The tools do not derive fits or select finishes.
   "directory": "/project/out",
   "issue_id": "plate-01",
   "metadata": {
+    "organization": "Учебное бюро",
     "designation": "УЧ.024.001",
     "name": "Пластина",
     "material": "Сталь 45 ГОСТ 1050-2013",
@@ -47,6 +56,7 @@ ring. The sample designations do not identify purchased products.
 
 ```json
 {
+  "organization": "Учебное бюро",
   "designation": "УЧ.024.000",
   "name": "Опора",
   "scale": "4:1",
@@ -102,7 +112,7 @@ template property can include an absolute staging path.
 
 | Check | Machine coverage and limits |
 | --- | --- |
-| Format and frame | A3 landscape 420 × 297 for drawings, A4 portrait 210 × 297 for the specification. Left margin 20, others 5. Lower right blocks 185 × 55 or 185 × 40. Simplified internal grids. |
+| Format and frame | A3 landscape 420 × 297 for drawings, A4 portrait 210 × 297 for the specification. Left margin 20, others 5. Lower right blocks 185 × 55 or 185 × 40. Form 1 on drawings and form 2 on the first specification page. See the [form matrix](eskd-forms.md). |
 | Content | Compare supplied fields, measured P3 dimensions, the U1 length deviation, diameter, hole field, reference fit and top surface Ra. Other tolerance systems, threads, geometric tolerances, general roughness and multi-sheet sets are unsupported. |
 | Assembly | Axial section at 4:1 with four leaders and a separate specification. No automatic classification of standard, purchased or nested items. |
 | Integrity | Rebuild expected template elements, compare SVG viewport and placement, bindings, native view frames and scales, and file hashes. Hashes do not authenticate the manifest. PDF appearance, actual print size, typography, completeness and applicability remain manual checks. |

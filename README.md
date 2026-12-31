@@ -53,7 +53,7 @@ For selected-solid studies, check the [Gmsh setup for Windows 26.3](docs/static-
 | [FC-21](docs/spatial-assembly.md) | Build and drive spatial assembly trees | Fixed, revolute and slider joints, subassemblies, pair checks and two BOM views |
 | [FC-22](docs/static-study.md) | Run a linear static study on one selected solid | Three Gmsh meshes, CalculiX fields, convergence, reaction balance and stale result checks |
 | [FC-23](docs/model-sheet.md) | Issue and verify model-bound TechDraw sheets | P3, P5, P6 and A3, two formats, measured dimensions, section and BOM leaders |
-| [FC-24 prototype](docs/eskd.md) | Generate and check training drafts | P3 drawing and A3 axial section with separate specification. Expert acceptance pending |
+| [FC-24 · ESKD-0.2 prototype](docs/eskd.md) | Generate and check training drafts | P3 drawing and A3 axial section with separate specification. Expert acceptance pending |
 
 ## Quick start
 

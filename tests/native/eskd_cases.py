@@ -9,6 +9,7 @@ import shutil
 import xml.etree.ElementTree as ET
 
 PART = {
+    "organization": "Учебное бюро",
     "designation": "УЧ.024.001",
     "name": "Пластина",
     "material": "Сталь 45 ГОСТ 1050-2013",
@@ -22,6 +23,7 @@ PART = {
     "sheets": 1,
 }
 ASSEMBLY = {
+    "organization": "Учебное бюро",
     "designation": "УЧ.024.000",
     "name": "Опора",
     "scale": "4:1",
@@ -131,17 +133,32 @@ async def exercise(call: Any, root: Path, kit: Path, readback: bool) -> None:
         ("POSITION", "leader1", "99"),
         ("SCALE", "viewBox", "0 0 8400 5940"),
         ("FRAME", "Page", "translate(2000,0)"),
+        ("METADATA", "organization", "Other"),
+        ("FRAME", "col0", "rotate(0 23 12.5)"),
+        ("MISSING_FIELDS", "change16", ""),
+        ("FRAME", "divider", "186"),
+        ("FRAME", "DrawingContent", "none"),
     ]:
         issue = code + "-" + key
         package = root / ("draft-" + issue)
         shutil.copytree(root / "draft-After", package)
-        path = package / "drawing/sheet.svg"
+        artifact = (
+            "specification" if key in ("col0", "divider") else "drawing"
+        ) + "/sheet.svg"
+        path = package / artifact
         svg = ET.parse(path)
         node = svg.getroot() if key == "viewBox" else svg.find(f".//*[@id='{key}']")
+        if key == "divider":
+            node = svg.find(".//{*}line[@x1='185'][@y1='267']")
         assert node is not None
         if key == "viewBox":
             node.set("viewBox", value)
-        elif key == "Page":
+        elif key == "DrawingContent":
+            node.set("display", value)
+        elif key == "divider":
+            node.set("x1", value)
+            node.set("x2", value)
+        elif key in ("Page", "col0"):
             node.set("transform", value)
         elif key == "designation":
             node.set("x", value)
@@ -150,9 +167,7 @@ async def exercise(call: Any, root: Path, kit: Path, readback: bool) -> None:
         svg.write(path, encoding="utf-8")
         manifest = package / "manifest.json"
         hashes = json.loads(manifest.read_bytes())
-        hashes["files"]["drawing/sheet.svg"] = hashlib.sha256(
-            path.read_bytes()
-        ).hexdigest()
+        hashes["files"][artifact] = hashlib.sha256(path.read_bytes()).hexdigest()
         manifest.write_text(json.dumps(hashes))
         result = json.loads(
             await call(verify, **dict(args, issue_id=issue), error=True)

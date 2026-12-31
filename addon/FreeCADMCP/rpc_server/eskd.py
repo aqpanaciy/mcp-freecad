@@ -20,7 +20,7 @@ U1 = {
     "fit": "H7/g6",
     "ra_um": "3.2",
 }
-COMMON = {"designation", "name", "sheet", "sheets", "scale"}
+COMMON = {"organization", "designation", "name", "sheet", "sheets", "scale"}
 
 
 def field(v: Any) -> bool:
@@ -207,6 +207,20 @@ def audit(path: Path, svg: str, views: tuple = ()) -> None:
         or root.get("viewBox") != f"0 0 {width * factor} {297 * factor}"
     ):
         raise SheetError("SCALE", "Unexpected SVG viewport.")
+    # Only the template group has an inline style in the two supported exporters.
+    for node in root.iter():
+        if (
+            node.tag.endswith("}style")
+            or {"display", "visibility", "opacity", "clip-path", "mask", "filter"}
+            & node.attrib.keys()
+        ):
+            raise SheetError("FRAME", "Unexpected SVG visibility override.")
+        if "style" in node.attrib and not (
+            exported
+            and node.get("id") == "template.svg"
+            and node.get("style") == "stroke: none;"
+        ):
+            raise SheetError("FRAME", "Unexpected SVG style.")
     if "transform" in root.attrib or "style" in root.attrib:
         raise SheetError("FRAME", "Transformed SVG root.")
     if exported:
@@ -228,7 +242,10 @@ def audit(path: Path, svg: str, views: tuple = ()) -> None:
             or any("transform" in child.attrib for g in content for child in g)
         ):
             raise SheetError("FRAME", "Unexpected projection transform.")
-        if layer.get("transform") != "scale(10.000000, 10.000000)":
+        if (
+            layer.get("style") != "stroke: none;"
+            or layer.get("transform") != "scale(10.000000, 10.000000)"
+        ):
             raise SheetError("FRAME", "Missing or transformed template.")
     else:
         layer = root
