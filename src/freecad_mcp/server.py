@@ -73,6 +73,7 @@ FemTimeout = Annotated[int, Field(strict=True, gt=0, le=2**31 - 1)]
 state = ServerState()
 
 RESTRICTED_TOOLS = frozenset({
+    "publish_eskd_draft", "verify_eskd_draft",
     "export_drawing_package", "verify_drawing_package", "publish_model_sheet", "verify_model_sheet",
     "start_beam_study", "inspect_beam_study", "cancel_beam_study",
     "start_static_study", "inspect_static_study", "cancel_static_study",
@@ -834,6 +835,34 @@ def _drawing(action: str, doc_name: str, revision: str, directory: str, **option
                       error=f"{exc}. Check listener and output before retrying.")
     return CallToolResult(content=json_response(result), structuredContent=result,
                           isError=not result.get("success", False))
+
+
+@tool
+def publish_eskd_draft(
+    ctx: Context, source: str, profile: Literal["P3", "A3"], revision: str,
+    directory: str, issue_id: str, metadata: dict[str, Any],
+) -> CallToolResult:
+    """Create a training draft from a closed U1 plate or axial A3 assembly.
+
+    Use project paths and the exact brief from docs/eskd.md. Expert review remains
+    mandatory. Success means draft creation, never engineering approval.
+    """
+    return _drawing("eskd_publish", "", revision, directory, source=source,
+                    profile=profile, issue_id=issue_id, metadata=metadata)
+
+
+@tool
+def verify_eskd_draft(
+    ctx: Context, source: str, profile: Literal["P3", "A3"], revision: str,
+    directory: str, issue_id: str, metadata: dict[str, Any],
+) -> CallToolResult:
+    """Recheck a training draft against the original closed source and metadata.
+
+    Use project paths and the exact brief from docs/eskd.md. Expert review remains
+    mandatory. Success means machine checks passed, never engineering approval.
+    """
+    return _drawing("eskd_verify", "", revision, directory, source=source,
+                    profile=profile, issue_id=issue_id, metadata=metadata)
 
 
 @tool

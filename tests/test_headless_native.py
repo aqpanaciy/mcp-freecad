@@ -75,6 +75,10 @@ body.Shape = plate
 doc.recompute()
 options = dict(profile='P3', paper='A4', main_view='Auto', revision='R1')
 assert describe(App,doc,options,'fixture')[0]['dimensions_mm']['H4  Y']==75
+from rpc_server.eskd import design, U1
+options['metadata']=dict(U1,designation='P3',name='Plate',material='Steel',scale='1:1',sheet=1,sheets=1)
+draft=design(App,doc,options,'fixture')['drawing']
+assert draft[0]['approval']=='pending' and 'H7/g6' in draft[2]
 body.Shape = plate.fuse(Part.makeCylinder(4,12,App.Vector(135,75,0))).removeSplitter()
 doc.recompute()
 try:

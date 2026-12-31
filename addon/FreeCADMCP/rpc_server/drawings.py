@@ -231,6 +231,9 @@ def verify(folder: Path, data: dict) -> dict:
 
 
 def drawing(app: Any, gui: Any, roots: tuple[Path, ...], action: str, opts: dict) -> dict:
+    if action in ("eskd_publish", "eskd_verify"):
+        from .eskd import operation as draft
+        return draft(app, gui, roots, action, opts)
     if action in ("sheet_export", "sheet_verify"):
         from .model_sheet import operation
         return operation(app, gui, roots, action, opts)
